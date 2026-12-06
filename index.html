@@ -87,6 +87,14 @@ html,body{margin:0;height:100%;background:#000;color:var(--txt);overflow:hidden;
 #bar{width:180px;height:2px;background:rgba(255,255,255,.12);margin:22px auto 0;overflow:hidden;border-radius:2px}
 #bar i{display:block;height:100%;width:40%;background:#fff;box-shadow:0 0 10px #fff;animation:ld 1.2s infinite ease-in-out}
 @keyframes ld{0%{transform:translateX(-100%)}100%{transform:translateX(260%)}}
+#offline{position:fixed;left:14px;right:76px;top:calc(max(14px,env(safe-area-inset-top)) + 120px);z-index:4;max-width:380px;cursor:pointer;border-radius:24px;padding:22px;text-align:center;display:none}
+#offline.show{display:block}#offline b{display:block;font-size:17px;margin:10px 0 6px}#offline p{margin:0;font-size:13px;color:var(--mut);line-height:1.5}
+#offline .ic{width:46px;height:46px;margin:0 auto;border-radius:15px;background:#fff;display:grid;place-items:center;box-shadow:0 0 24px rgba(255,255,255,.4)}
+a.lnk{color:#fff;font-weight:700;text-decoration:none;border-bottom:1px solid rgba(255,255,255,.4)}
+.steps{margin:12px 0 0;padding:12px 14px;border-radius:14px;background:var(--glass2);border:1px solid var(--line);font-size:12.5px;line-height:1.6;color:rgba(255,255,255,.8)}
+.steps ol{margin:0;padding-left:18px}
+.kbtn{display:block;margin-top:12px;text-align:center;padding:12px;border-radius:14px;background:rgba(255,255,255,.92);color:#000!important;font-weight:800;font-size:13px;text-decoration:none;box-shadow:0 0 22px rgba(255,255,255,.3)}
+@media (pointer:coarse){.glass{backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px)}#fx{display:none}}
 #toast{position:fixed;left:50%;top:calc(max(14px,env(safe-area-inset-top)) + 112px);transform:translateX(-50%);z-index:7;padding:9px 15px;border-radius:13px;font-size:12px;opacity:0;transition:.4s;pointer-events:none}
 #toast.show{opacity:1}
 </style>
@@ -140,6 +148,8 @@ html,body{margin:0;height:100%;background:#000;color:var(--txt);overflow:hidden;
     <h2>EINSTELLUNGEN</h2>
     <p>Für die fotorealistische 3D-Welt (echte Gebäude, Bäume, Brücken) hier deinen Google-Maps-API-Key einfügen. Ohne Key siehst du die Satellitenkarte.</p>
     <input id="gkey" placeholder="Google API Key (optional)" autocomplete="off" spellcheck="false">
+    <a class="kbtn" href="https://console.cloud.google.com/apis/library/tile.googleapis.com" target="_blank" rel="noopener">🔑 Google API Key holen</a>
+    <div class="steps"><ol><li>Link öffnen und mit Google-Konto anmelden</li><li>Projekt erstellen → <b>Map Tiles API</b> auf <b>Aktivieren</b></li><li>Abrechnung (Kreditkarte) hinterlegen – kostenloses Kontingent reicht locker</li><li><a class="lnk" href="https://console.cloud.google.com/apis/credentials" target="_blank" rel="noopener">Anmeldedaten</a> → <b>Anmeldedaten erstellen → API-Schlüssel</b></li><li>Key kopieren, oben einfügen, Speichern</li></ol></div>
     <div style="height:10px"></div>
     <div class="tg">Tageslicht (echte Sonne)<div class="sw" id="swSun"></div></div>
     <div class="tg">Zugnamen anzeigen<div class="sw on" id="swLbl"></div></div>
@@ -151,6 +161,7 @@ html,body{margin:0;height:100%;background:#000;color:var(--txt);overflow:hidden;
   </div>
 </div>
 
+<div id="offline" class="glass" onclick="this.classList.remove('show')"><div class="ic"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#000" stroke-width="2.2" stroke-linecap="round"><path d="M2 8.8a15 15 0 0 1 20 0M5 12.5a10 10 0 0 1 14 0M8.5 16a5 5 0 0 1 7 0M12 19.5h.01"/></svg></div><b>Karte braucht Internet</b><p>Die Vorschau hier blockiert Satellitenbilder und Live-Daten. Öffne die Seite im Browser (Safari / Chrome) – dann lädt alles. Die Demo-Züge fahren trotzdem.<br><span style="opacity:.6">Tippen zum Schließen</span></p></div>
 <div id="toast" class="glass"></div>
 
 <div id="load"><canvas id="lc"></canvas><div id="loadIn"><div class="big">BAHNRADAR</div><div class="s">3D · LIVE</div><div id="bar"><i></i></div></div></div>
@@ -160,12 +171,12 @@ html,body{margin:0;height:100%;background:#000;color:var(--txt);overflow:hidden;
 /* ====================== Partikel (Loader + dezent im UI) ====================== */
 (function particles(){
   const make=(cv,n,alpha)=>{const c=cv.getContext("2d");let W,H,P=[];
-    const rs=()=>{W=cv.width=innerWidth*devicePixelRatio;H=cv.height=innerHeight*devicePixelRatio;};rs();addEventListener("resize",rs);
+    const dpr=/iPhone|iPad|Android/i.test(navigator.userAgent)?1:Math.min(2,devicePixelRatio);const rs=()=>{W=cv.width=innerWidth*dpr;H=cv.height=innerHeight*dpr;};rs();addEventListener("resize",rs);
     for(let i=0;i<n;i++)P.push({x:Math.random(),y:Math.random(),r:Math.random()*1.6+.3,v:Math.random()*.00025+.00005,p:Math.random()*6});
     return t=>{c.clearRect(0,0,W,H);for(const p of P){p.y-=p.v;if(p.y<0)p.y=1;const a=alpha*(.5+.5*Math.sin(t/900+p.p));
-      c.beginPath();c.arc(p.x*W,p.y*H,p.r*devicePixelRatio,0,7);c.fillStyle=`rgba(255,255,255,${a})`;c.shadowBlur=12;c.shadowColor="#fff";c.fill();}}};
+      c.beginPath();c.arc(p.x*W,p.y*H,p.r*dpr,0,7);c.fillStyle=`rgba(255,255,255,${a})`;c.shadowBlur=12;c.shadowColor="#fff";c.fill();}}};
   const a=make(document.getElementById("lc"),90,.8), b=make(document.getElementById("fx"),26,.22);
-  const loop=t=>{a(t);b(t);requestAnimationFrame(loop)};requestAnimationFrame(loop);
+  const L=document.getElementById("load");let fr=0;const loop=t=>{if(!L.classList.contains("hide"))a(t);if((fr++&1)===0)b(t);requestAnimationFrame(loop)};requestAnimationFrame(loop);
 })();
 
 const $=id=>document.getElementById(id);
@@ -282,20 +293,25 @@ const ease=f=>f-Math.sin(2*Math.PI*f)/(2*Math.PI); // Anfahren & Bremsen
 
 /* ====================== Cesium Viewer ====================== */
 const C=Cesium;
+const MOBILE=/iPhone|iPad|iPod|Android/i.test(navigator.userAgent)||(navigator.maxTouchPoints>1&&/Mac/.test(navigator.userAgent));
 const viewer=new C.Viewer("map",{animation:false,timeline:false,baseLayerPicker:false,geocoder:false,homeButton:false,sceneModePicker:false,
-  navigationHelpButton:false,fullscreenButton:false,infoBox:false,selectionIndicator:false,baseLayer:false,msaaSamples:4,shadows:false,
-  showRenderLoopErrors:false,contextOptions:{webgl:{preserveDrawingBuffer:true}}});
+  navigationHelpButton:false,fullscreenButton:false,infoBox:false,selectionIndicator:false,baseLayer:false,msaaSamples:MOBILE?1:4,shadows:false,useBrowserRecommendedResolution:true,requestRenderMode:false,
+  showRenderLoopErrors:false,contextOptions:{webgl:{preserveDrawingBuffer:false,powerPreference:MOBILE?"low-power":"high-performance",antialias:false}}});
+if(MOBILE){viewer.resolutionScale=1.5;viewer.targetFrameRate=40;}
+viewer.scene.canvas.addEventListener("webglcontextlost",e=>{e.preventDefault();},false);
 const scene=viewer.scene,globe=scene.globe;
 scene.rethrowRenderErrors=false;let errN=0;
 scene.renderError.addEventListener((sc,err)=>{console.warn("Render-Fehler",err);errN++;if(errN<20)setTimeout(()=>{viewer.useDefaultRenderLoop=true;},300);});
-viewer.imageryLayers.addImageryProvider(new C.UrlTemplateImageryProvider({
+const sat=new C.UrlTemplateImageryProvider({
   url:"https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",maximumLevel:19,
-  credit:new C.Credit("Satellit © Esri, Maxar, Earthstar Geographics")}));
+  credit:new C.Credit("Satellit © Esri, Maxar, Earthstar Geographics")});
+viewer.imageryLayers.addImageryProvider(sat);
+let tileErr=0,tileOk=false;sat.errorEvent.addEventListener(e=>{tileErr++;if(e)e.retry=false;if(tileErr>=4&&!tileOk)document.getElementById("offline").classList.add("show");});
 const lay=viewer.imageryLayers.get(0);lay.saturation=1.15;lay.contrast=1.08;lay.brightness=1.02;
-globe.baseColor=C.Color.fromCssColorString("#0b0d10");globe.maximumScreenSpaceError=1.3;globe.showGroundAtmosphere=true;
+globe.baseColor=C.Color.fromCssColorString("#0b0d10");globe.maximumScreenSpaceError=MOBILE?2.2:1.3;globe.tileCacheSize=MOBILE?60:200;globe.preloadSiblings=false;globe.preloadAncestors=!MOBILE;globe.showGroundAtmosphere=true;
 globe.depthTestAgainstTerrain=false;scene.fog.enabled=true;scene.fog.density=2.2e-4;scene.skyAtmosphere.show=true;
 scene.postProcessStages.fxaa.enabled=true;viewer.clock.shouldAnimate=true;scene.highDynamicRange=false;
-globe.enableLighting=store.get("sun",false);viewer.shadows=store.get("shadow",false);
+globe.enableLighting=store.get("sun",false);viewer.shadows=MOBILE?false:store.get("shadow",false);
 scene.screenSpaceCameraController.minimumZoomDistance=8;
 
 const HOME={lon:8.6385,lat:50.0835,h:950,heading:-35,pitch:-27};
@@ -310,7 +326,7 @@ function reHeight(){for(const t of trains.values())t.ents.forEach(e=>{e.model.he
 async function loadGoogle(key){
   if(gTiles){scene.primitives.remove(gTiles);gTiles=null;}
   if(!key){globe.show=true;reHeight();return;}
-  try{gTiles=await C.Cesium3DTileset.fromUrl("https://tile.googleapis.com/v1/3dtiles/root.json?key="+encodeURIComponent(key),{showCreditsOnScreen:true,maximumScreenSpaceError:6});
+  try{gTiles=await C.Cesium3DTileset.fromUrl("https://tile.googleapis.com/v1/3dtiles/root.json?key="+encodeURIComponent(key),{showCreditsOnScreen:true,maximumScreenSpaceError:MOBILE?20:8,cacheBytes:MOBILE?128*1024*1024:512*1024*1024,maximumCacheOverflowBytes:MOBILE?64*1024*1024:256*1024*1024,skipLevelOfDetail:true});
     scene.primitives.add(gTiles);globe.show=false;reHeight();toast("Fotorealistische 3D-Welt aktiv");}
   catch(e){globe.show=true;toast("Google-Key ungültig – Satellitenmodus");}
 }
@@ -366,7 +382,7 @@ function makeTrain(id,info){
     const e=viewer.entities.add({
       position:new C.CallbackProperty(()=>carState(tr,ci).pos,false),
       orientation:new C.CallbackProperty(()=>carState(tr,ci).q,false),
-      model:{uri:MODELS[L][c],heightReference:hRef(),distanceDisplayCondition:new C.DistanceDisplayCondition(0,7000),
+      model:{uri:MODELS[L][c],heightReference:hRef(),distanceDisplayCondition:new C.DistanceDisplayCondition(0,MOBILE?3500:7000),
         shadows:C.ShadowMode.ENABLED,silhouetteColor:C.Color.WHITE,silhouetteSize:0}
     });e.trainId=id;tr.ents.push(e);});
   const head=tr.ents[0];
@@ -510,7 +526,7 @@ const params=new URLSearchParams(location.search);
 if(params.has("demo"))startDemo();else refresh();
 setInterval(()=>{if(!params.has("demo"))refresh();},30000);
 let loaded=false;const hideLoad=()=>{if(loaded)return;loaded=true;$("load").classList.add("hide");};
-globe.tileLoadProgressEvent.addEventListener(n=>{if(n===0)setTimeout(hideLoad,400);});setTimeout(hideLoad,3500);
+globe.tileLoadProgressEvent.addEventListener(n=>{if(n===0){setTimeout(hideLoad,400);if(tileErr<4)tileOk=true;}});setTimeout(hideLoad,3500);
 </script>
 </body>
 </html>
