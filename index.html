@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="theme-color" content="#000000">
-<title>Bahnradar 3D</title>
+<title>Bahnradar 3D v1.4</title>
 <script>window.CESIUM_BASE_URL = window.CESIUM_BASE_URL || "https://cdn.jsdelivr.net/npm/cesium@1.124.0/Build/Cesium/";</script>
 <link rel="stylesheet" id="cesiumCss" href="https://cdn.jsdelivr.net/npm/cesium@1.124.0/Build/Cesium/Widgets/widgets.css">
 <script id="cesiumJs" src="https://cdn.jsdelivr.net/npm/cesium@1.124.0/Build/Cesium/Cesium.js"></script>
@@ -94,7 +94,7 @@ a.lnk{color:#fff;font-weight:700;text-decoration:none;border-bottom:1px solid rg
 .steps{margin:12px 0 0;padding:12px 14px;border-radius:14px;background:var(--glass2);border:1px solid var(--line);font-size:12.5px;line-height:1.6;color:rgba(255,255,255,.8)}
 .steps ol{margin:0;padding-left:18px}
 .kbtn{display:block;margin-top:12px;text-align:center;padding:12px;border-radius:14px;background:rgba(255,255,255,.92);color:#000!important;font-weight:800;font-size:13px;text-decoration:none;box-shadow:0 0 22px rgba(255,255,255,.3)}
-@media (pointer:coarse){.glass{backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px)}#fx{display:none}}
+@media (pointer:coarse){.glass{backdrop-filter:none!important;-webkit-backdrop-filter:none!important;background:rgba(16,17,20,.88)}.chip.on,.btn.on,.cbtn.on{background:rgba(255,255,255,.94)}#fx{display:none}}
 #toast{position:fixed;left:50%;top:calc(max(14px,env(safe-area-inset-top)) + 112px);transform:translateX(-50%);z-index:7;padding:9px 15px;border-radius:13px;font-size:12px;opacity:0;transition:.4s;pointer-events:none}
 #toast.show{opacity:1}
 </style>
@@ -106,7 +106,7 @@ a.lnk{color:#fff;font-weight:700;text-decoration:none;border-bottom:1px solid rg
 <div id="top">
   <div id="brand" class="glass">
     <div id="logo"><svg viewBox="0 0 24 24" fill="none" stroke="#000" stroke-width="2.2" stroke-linecap="round"><rect x="5" y="3" width="14" height="13" rx="4"/><path d="M5 10h14M9 20l-2 2M15 20l2 2M8.5 13h.01M15.5 13h.01"/></svg></div>
-    <div><h1>BAHNRADAR</h1><small>3D · LIVE · RHEIN-MAIN</small></div>
+    <div><h1>BAHNRADAR</h1><small>3D · LIVE · <span id="ver">v1.4</span></small></div>
   </div>
   <div id="live" class="glass"><div id="dot"></div><span id="liveTxt">VERBINDE…</span></div>
 </div>
@@ -145,7 +145,7 @@ a.lnk{color:#fff;font-weight:700;text-decoration:none;border-bottom:1px solid rg
 
 <div id="set">
   <div id="setBox" class="glass">
-    <h2>EINSTELLUNGEN</h2>
+    <h2>EINSTELLUNGEN <span style="font-size:11px;color:var(--mut);letter-spacing:.1em;font-weight:600">· VERSION <span id="ver2">1.4</span></span></h2>
     <p>Für die fotorealistische 3D-Welt (echte Gebäude, Bäume, Brücken) hier deinen Google-Maps-API-Key einfügen. Ohne Key siehst du die Satellitenkarte.</p>
     <input id="gkey" placeholder="Google API Key (optional)" autocomplete="off" spellcheck="false">
     <a class="kbtn" href="https://console.cloud.google.com/apis/library/tile.googleapis.com" target="_blank" rel="noopener">🔑 Google API Key holen</a>
@@ -168,6 +168,7 @@ a.lnk{color:#fff;font-weight:700;text-decoration:none;border-bottom:1px solid rg
 
 <script>
 "use strict";
+const VERSION="1.4";
 /* ====================== Partikel (Loader + dezent im UI) ====================== */
 (function particles(){
   const make=(cv,n,alpha)=>{const c=cv.getContext("2d");let W,H,P=[];
@@ -298,19 +299,19 @@ const MOBILE=/iPhone|iPad|iPod|Android/i.test(navigator.userAgent)||(navigator.m
 const viewer=new C.Viewer("map",{animation:false,timeline:false,baseLayerPicker:false,geocoder:false,homeButton:false,sceneModePicker:false,
   navigationHelpButton:false,fullscreenButton:false,infoBox:false,selectionIndicator:false,baseLayer:false,msaaSamples:MOBILE?1:4,shadows:false,useBrowserRecommendedResolution:true,requestRenderMode:false,
   showRenderLoopErrors:false,contextOptions:{webgl:{preserveDrawingBuffer:false,powerPreference:MOBILE?"low-power":"high-performance",antialias:false}}});
-if(MOBILE){viewer.resolutionScale=LITE?1:1.25;viewer.targetFrameRate=30;}
+if(MOBILE){viewer.resolutionScale=1;viewer.targetFrameRate=30;}
 if(LITE)setTimeout(()=>toast("Sparmodus aktiv (letzter Start abgestürzt)"),2500);
 viewer.scene.canvas.addEventListener("webglcontextlost",e=>{e.preventDefault();},false);
 const scene=viewer.scene,globe=scene.globe;
 scene.rethrowRenderErrors=false;let errN=0;
 scene.renderError.addEventListener((sc,err)=>{console.warn("Render-Fehler",err);errN++;if(errN<20)setTimeout(()=>{viewer.useDefaultRenderLoop=true;},300);});
 const sat=new C.UrlTemplateImageryProvider({
-  url:"https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",maximumLevel:19,
+  url:"https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",maximumLevel:MOBILE?18:19,
   credit:new C.Credit("Satellit © Esri, Maxar, Earthstar Geographics")});
 viewer.imageryLayers.addImageryProvider(sat);
 let tileErr=0,tileOk=false;const _ri=sat.requestImage.bind(sat);sat.requestImage=(...a)=>{const r=_ri(...a);if(r&&r.then)r.then(()=>{tileOk=true;document.getElementById("offline").classList.remove("show");},()=>{});return r;};sat.errorEvent.addEventListener(e=>{tileErr++;if(e)e.retry=false;if(tileErr>=6&&!tileOk)document.getElementById("offline").classList.add("show");});
 const lay=viewer.imageryLayers.get(0);lay.saturation=1.15;lay.contrast=1.08;lay.brightness=1.02;
-globe.baseColor=C.Color.fromCssColorString("#0b0d10");globe.maximumScreenSpaceError=MOBILE?(LITE?3:2.4):1.3;globe.showGroundAtmosphere=!MOBILE;globe.tileCacheSize=MOBILE?60:200;globe.preloadSiblings=false;globe.preloadAncestors=!MOBILE;
+globe.baseColor=C.Color.fromCssColorString("#0b0d10");globe.maximumScreenSpaceError=MOBILE?(LITE?3.5:2.8):1.3;globe.showGroundAtmosphere=!MOBILE;globe.tileCacheSize=MOBILE?60:200;globe.preloadSiblings=false;globe.preloadAncestors=!MOBILE;
 globe.depthTestAgainstTerrain=false;scene.fog.enabled=true;scene.fog.density=2.2e-4;scene.skyAtmosphere.show=true;
 scene.postProcessStages.fxaa.enabled=!MOBILE;viewer.clock.shouldAnimate=true;scene.highDynamicRange=false;
 globe.enableLighting=store.get("sun",false);viewer.shadows=MOBILE?false:store.get("shadow",false);
@@ -324,7 +325,7 @@ goHome(false);
 // Google Photorealistic 3D Tiles (optional)
 let gTiles=null;
 const hRef=()=>gTiles?C.HeightReference.CLAMP_TO_GROUND:C.HeightReference.NONE;
-function reHeight(){for(const t of trains.values())t.ents.forEach(e=>{if(e.model)e.model.heightReference=hRef();});}
+function reHeight(){try{for(const L in POOL)POOL[L].forEach(sl=>sl.ents.forEach(e=>{e.model.heightReference=hRef();}));}catch(e){}}
 async function loadGoogle(key){
   if(gTiles){scene.primitives.remove(gTiles);gTiles=null;}
   if(!key){globe.show=true;reHeight();return;}
@@ -385,23 +386,31 @@ function makeTrain(id,info){
       disableDepthTestDistance:Number.POSITIVE_INFINITY,scaleByDistance:new C.NearFarScalar(500,.6,60000,.38)}});
   head.trainId=id;head.viewFrom=new C.Cartesian3(-70,-70,40);tr.head=head;tr.ents=[head];
   return tr;}
-// 3D-Modelle nur für die nächsten Züge (spart Speicher -> kein Absturz)
-function addModels(tr){if(tr.models||LITE)return;tr.models=[];
-  tr.cars.forEach((c,ci)=>{const e=viewer.entities.add({
-      position:new C.CallbackProperty(()=>carState(tr,ci).pos,false),
-      orientation:new C.CallbackProperty(()=>carState(tr,ci).q,false),
-      model:{uri:MODELS[tr.L][c],heightReference:hRef(),shadows:MOBILE?C.ShadowMode.DISABLED:C.ShadowMode.ENABLED,
-        silhouetteColor:C.Color.WHITE,silhouetteSize:selected===tr.id?1.5:0}});
-    e.trainId=tr.id;tr.models.push(e);tr.ents.push(e);});applyVis(tr);}
-function dropModels(tr){if(!tr.models)return;tr.models.forEach(e=>viewer.entities.remove(e));tr.models=null;tr.ents=[tr.head];applyVis(tr);}
-const MAXM=MOBILE?8:30,RANGE=MOBILE?2500:6000;
-function manageModels(){if(is2D){for(const t of trains.values())dropModels(t);return;}
+// 3D-Modelle: fester Pool (wird nie neu erstellt/gelöscht -> kein Speicher-Leck, kein Absturz)
+const POOLCAP=MOBILE?{"423":5,"regio":3,"ice":2}:{"423":16,"regio":10,"ice":6};
+const POOL={"423":[],"regio":[],"ice":[]};
+function makeSlot(L){const slot={tr:null,ents:[]};
+  CONSISTS[L].forEach((c,ci)=>{const e=viewer.entities.add({show:false,
+      position:new C.CallbackProperty(()=>slot.tr?carState(slot.tr,ci).pos:undefined,false),
+      orientation:new C.CallbackProperty(()=>slot.tr?carState(slot.tr,ci).q:undefined,false),
+      model:{uri:MODELS[L][c],heightReference:hRef(),shadows:MOBILE?C.ShadowMode.DISABLED:C.ShadowMode.ENABLED,silhouetteColor:C.Color.WHITE,silhouetteSize:0}});
+    slot.ents.push(e);});POOL[L].push(slot);return slot;}
+function addModels(tr){if(!tr||tr.slot||LITE)return;
+  let slot=POOL[tr.L].find(x=>!x.tr);if(!slot){if(POOL[tr.L].length>=POOLCAP[tr.L])return;slot=makeSlot(tr.L);}
+  slot.tr=tr;tr.slot=slot;tr._f=0;tr.models=slot.ents;tr.ents=[tr.head,...slot.ents];
+  slot.ents.forEach(e=>{e.trainId=tr.id;e.model.silhouetteSize=selected===tr.id?1.5:0;});applyVis(tr);}
+function dropModels(tr){if(!tr||!tr.slot)return;const slot=tr.slot;slot.tr=null;
+  slot.ents.forEach(e=>{e.show=false;e.trainId=null;e.model.silhouetteSize=0;});tr.slot=null;tr.models=null;tr.ents=[tr.head];applyVis(tr);}
+const RANGE=MOBILE?2500:6000;
+function manageModels(){if(is2D||LITE){for(const t of trains.values())dropModels(t);return;}
   const cam=viewer.camera.positionWC;const arr=[];
   for(const t of trains.values()){if(!filters[t.kind]){dropModels(t);continue;}
     let d;try{d=C.Cartesian3.distance(cam,carState(t,0).pos);}catch(e){d=1e12;}
     if(t.id===selected||t.id===follow)d=0;arr.push([d,t]);}
-  arr.sort((x,y)=>x[0]-y[0]);
-  arr.forEach(([d,t],i)=>{if(i<MAXM&&d<RANGE)addModels(t);else if(d>RANGE*1.3||i>=MAXM+2)dropModels(t);});}
+  arr.sort((x,y)=>x[0]-y[0]);const want=new Set();const cnt={"423":0,"regio":0,"ice":0};
+  for(const[d,t]of arr){if(d<RANGE&&cnt[t.L]<POOLCAP[t.L]){cnt[t.L]++;want.add(t);}}
+  for(const[d,t]of arr)if(!want.has(t)&&(d>RANGE*1.2||t.slot&&!want.has(t)))dropModels(t);
+  for(const t of want)addModels(t);}
 setInterval(manageModels,1000);
 function applyVis(tr){const vis=filters[tr.kind];
   tr.ents.forEach(e=>{e.show=vis;});
