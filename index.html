@@ -45,7 +45,7 @@ html,body{height:100%;background:#000;color:var(--txt);font-family:-apple-system
 .tog.on .n{background:rgba(0,0,0,.1)}
 #favRow{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none}
 #favRow::-webkit-scrollbar{display:none}
-#favRow:empty{display:none}
+
 .chip{flex:none;display:flex;align-items:center;gap:6px;font-size:12px;font-weight:700;padding:6px 10px;border-radius:99px;border:1px solid rgba(255,255,255,.35);background:rgba(255,255,255,.1);box-shadow:0 0 14px rgba(255,255,255,.18);cursor:pointer}
 .chip b{opacity:.5;font-weight:500}
 
@@ -106,6 +106,14 @@ html,body{height:100%;background:#000;color:var(--txt);font-family:-apple-system
 .veh.d1:after{background:var(--warn)}
 .veh.d2:after{background:var(--bad);box-shadow:0 0 8px var(--bad)}
 .veh.d0:after{background:#9ca3af}
+.veh.sched{opacity:.6;border-style:dashed!important}
+.veh.bus.sched{background:rgba(255,255,255,.55);box-shadow:none;outline:1.5px dashed #fff;outline-offset:1px}
+.veh.rail.sched{box-shadow:none}
+.dim .veh.sched{opacity:.2}
+.pill.demo .dot{background:var(--bad)!important;box-shadow:0 0 10px var(--bad)!important}
+.chip.rt{border-color:var(--line);background:rgba(255,255,255,.04);box-shadow:none;color:var(--mut)}
+.chip.rt.on{background:#fff;color:#000;border-color:#fff;box-shadow:0 0 14px rgba(255,255,255,.35)}
+.note{font-size:12px;color:var(--mut);margin-top:10px;line-height:1.4}
 .veh .dm{margin-left:4px;font-size:9.5px;color:var(--bad)}
 .veh.d1 .dm{color:#b77900}
 .veh.rail .dm{color:var(--bad)}
@@ -160,7 +168,7 @@ html,body{height:100%;background:#000;color:var(--txt);font-family:-apple-system
     <div class="tog on" data-f="bus">🚌 Bus <span class="n" id="nBus">0</span></div>
     <div class="tog on" data-f="bahn">🚆 Bahn <span class="n" id="nBahn">0</span></div>
   </div>
-  <div id="favRow"></div>
+  <div id="favRow"><div class="chip rt" id="rtOnly">📡 Nur Echtzeit</div><span id="favChips" style="display:contents"></span></div>
 </div>
 
 <div id="fabs">
@@ -203,7 +211,7 @@ const S={
   mode:'live', filters:store.get('rf',{bus:true,bahn:true}),
   favs:new Set(store.get('rfav',[])), favOnly:false,
   veh:new Map(), trips:new Map(), me:null, meMarker:null, sel:null, follow:null,
-  routeLayer:null, journeys:[], jSel:0, target:null, fails:0,
+  routeLayer:null,rtOnly:store.get('rrt',false), journeys:[], jSel:0, target:null, fails:0,
   ver:store.get('rver',null), from:null, searchFor:'to'
 };
 
@@ -253,7 +261,7 @@ function decodeNear(str,near,prec){
   for(const p of [5,6,7]){const pts=decode(str,p);if(pts.length&&Math.abs(pts[0][0]-near[0])<1.5&&Math.abs(pts[0][1]-near[1])<1.5)return pts}
   return decode(str,5);
 }
-function setStatus(){$('#status').classList.toggle('demo',S.mode==='demo');$('#stxt').textContent=S.mode==='demo'?'DEMO':'LIVE'}
+function setStatus(){$('#status').classList.toggle('demo',S.mode==='demo');$('#stxt').textContent=S.mode==='demo'?'OFFLINE':'LIVE'}
 
 /* ---------- Filters & favourites ---------- */
 document.querySelectorAll('.tog').forEach(t=>{
@@ -265,11 +273,13 @@ $('#fFav').onclick=()=>{
   S.favOnly=!S.favOnly;$('#fFav').style.background=S.favOnly?'rgba(255,255,255,.35)':'';
   toast(S.favOnly?'Nur Favoriten':'Alle Fahrzeuge');applyVis();
 };
+$('#rtOnly').classList.toggle('on',S.rtOnly);
+$('#rtOnly').onclick=()=>{S.rtOnly=!S.rtOnly;store.set('rrt',S.rtOnly);$('#rtOnly').classList.toggle('on',S.rtOnly);toast(S.rtOnly?'Nur Fahrzeuge mit Echtzeit-Meldung':'Auch Fahrplan-Fahrzeuge');applyVis()};
 const favKey=d=>(isBus(d.line)?'B:':'R:')+lineName(d.line);
 function toggleFav(k){S.favs.has(k)?S.favs.delete(k):S.favs.add(k);store.set('rfav',[...S.favs]);renderFavs();applyVis()}
 function renderFavs(){
-  $('#favRow').innerHTML=[...S.favs].map(k=>`<div class="chip" data-k="${k}">${k[0]==='B'?'🚌':'🚆'} ${k.slice(2)} <b>✕</b></div>`).join('');
-  $('#favRow').querySelectorAll('.chip').forEach(c=>c.onclick=()=>toggleFav(c.dataset.k));
+  $('#favChips').innerHTML=[...S.favs].map(k=>`<div class="chip" data-k="${k}">${k[0]==='B'?'🚌':'🚆'} ${k.slice(2)} <b>✕</b></div>`).join('');
+  $('#favChips').querySelectorAll('.chip').forEach(c=>c.onclick=()=>toggleFav(c.dataset.k));
 }
 function applyVis(){
   let nb=0,nr=0;
@@ -277,7 +287,7 @@ function applyVis(){
   S.veh.forEach(v=>{
     const bus=isBus(v.d.line),fav=S.favs.has(favKey(v.d));
     bus?nb++:nr++;
-    const show=(bus?S.filters.bus:S.filters.bahn)&&(!S.favOnly||fav);
+    const show=(bus?S.filters.bus:S.filters.bahn)&&(!S.favOnly||fav)&&(!S.rtOnly||v.d.rt);
     if(show&&!vehLayer.hasLayer(v.m))vehLayer.addLayer(v.m);
     if(!show&&vehLayer.hasLayer(v.m))vehLayer.removeLayer(v.m);
     v.m.setZIndexOffset(fav?1000:bus?0:100);paint(v);
@@ -287,8 +297,8 @@ function applyVis(){
 function delayOf(d){for(const s of d.nextStopovers||[]){const x=s.arrivalDelay;if(x!=null)return dMin(x)}return null}
 function paint(v){
   const d=v.d,bus=isBus(d.line),m=delayOf(d),fav=S.favs.has(favKey(d));
-  const key=[lineName(d.line),bus,m,fav].join('|');if(v.k===key)return;v.k=key;
-  const cls=`veh ${bus?'bus':'rail'} ${m==null?'d0':m>=5?'d2':m>=2?'d1':''} ${fav?'fav':''}`;
+  const key=[lineName(d.line),bus,m,fav,d.rt].join('|');if(v.k===key)return;v.k=key;
+  const cls=`veh ${bus?'bus':'rail'} ${m==null?'d0':m>=5?'d2':m>=2?'d1':''} ${fav?'fav':''} ${d.rt?'':'sched'}`;
   v.m.setIcon(L.divIcon({className:'vehwrap',iconSize:null,iconAnchor:[14,12],
     html:`<div class="${cls}">${lineName(d.line)}${m>=2?`<span class="dm">+${m}</span>`:''}</div>`}));
 }
@@ -308,15 +318,15 @@ function along(pts,cum,f){
 }
 let liveBusy=false,lastBox='';
 async function pollLive(){
-  if(S.mode==='demo'&&Date.now()-(S.lastTry||0)<60000)return;
+  if(S.mode==='demo'&&Date.now()-(S.lastTry||0)<25000)return;
   S.lastTry=Date.now();
   const z=map.getZoom();
   $('#hint').classList.toggle('hide',z>=MINZOOM);
   if(z<MINZOOM&&S.mode==='live'){S.trips.clear();[...S.veh.keys()].forEach(removeVeh);applyVis();return}
   if(z<MINZOOM||liveBusy)return;liveBusy=true;
   const b=map.getBounds().pad(.1),now=Date.now();
-  const prec=z>=11?5:4;
-  const params=`zoom=${Math.round(z)}&min=${b.getSouth().toFixed(5)},${b.getEast().toFixed(5)}&max=${b.getNorth().toFixed(5)},${b.getWest().toFixed(5)}`+
+  const prec=5;
+  const params=`zoom=${Math.max(15,Math.round(z))}&min=${b.getSouth().toFixed(5)},${b.getEast().toFixed(5)}&max=${b.getNorth().toFixed(5)},${b.getWest().toFixed(5)}`+
     `&startTime=${new Date(now-60000).toISOString()}&endTime=${new Date(now+15*60000).toISOString()}&precision=${prec}`;
   try{
     const segs=await api('map/trips',params);
@@ -337,6 +347,14 @@ async function pollLive(){
         rt:!!s.realTime,from:s.from?.name,to:s.to?.name});
     }
     fresh.forEach(tr=>{tr.segs.sort((a,b)=>a.dep-b.dep);if(!tr.direction)tr.direction=tr.segs[tr.segs.length-1].to});
+    const now2=Date.now();
+    S.trips.forEach((old,id)=>{
+      const fr=fresh.get(id);
+      const keep=old.segs.filter(o=>o.arr>now2-60000&&!(fr&&fr.segs.some(n=>Math.abs(n.sdep-o.sdep)<30000)));
+      if(!keep.length)return;
+      if(fr){fr.segs.push(...keep);fr.segs.sort((a,b)=>a.dep-b.dep)}
+      else if(old.segs.some(o=>o.arr>now2))fresh.set(id,{...old,segs:keep});
+    });
     S.trips=fresh;
     for(const id of [...S.veh.keys()])if(!fresh.has(id))removeVeh(id);
     tick();
@@ -354,7 +372,7 @@ function tick(){
       if(now>=s.dep&&now<=s.arr){cur=s;pos=along(s.pts,s.cum,(now-s.dep)/Math.max(1,s.arr-s.dep));break}
       if(now<s.dep){cur=s;pos=s.pts[0];if(s.dep-now>4*60000)pos=null;break}
     }
-    if(!pos){removeVeh(tr.id);return}
+    if(!pos){const l=segs[segs.length-1];if(l&&now>l.arr&&now-l.arr<20000){cur=l;pos=l.pts[l.pts.length-1]}else{removeVeh(tr.id);return}}
     const delay=cur.rt?Math.round((cur.arr-cur.sarr)/1000):null;
     const next=segs.filter(s=>s.arr>=now).map(s=>({stop:{name:s.to},plannedArrival:new Date(s.sarr).toISOString(),arrivalDelay:s.rt?Math.round((s.arr-s.sarr)/1000):null}));
     if(next.length)next[0].arrivalDelay=delay;
@@ -370,10 +388,12 @@ let demoT=null,demoCenter=null;
 const DEMO_BUS=['30','32','36','45','46','47','50','58','61','63','64','M32','M36','N8','100','101','500','521','641'];
 const DEMO_RAIL=['S1','S3','S6','S8','U1','U4','11','16','RE30','RB41','RE98','RB58','ICE 27'];
 const DEMO_STOPS=['Hauptbahnhof','Marktplatz','Bahnhof','Rathaus','Klinikum','Schulzentrum','Ostbahnhof','Westbahnhof','Universität','Friedhof','Am Sportplatz','Industriegebiet'];
+/* Keine Fake-Fahrzeuge mehr: ohne Live-Daten wird nichts angezeigt */
 function startDemo(){
-  if(S.mode!=='demo'){S.mode='demo';setStatus();toast('Live-Daten nicht erreichbar – Demo-Modus')}
-  spawnDemo();if(!demoT)demoT=setInterval(demoStep,1000);
+  if(S.mode!=='demo'){S.mode='demo';setStatus();toast('Keine Live-Daten – versuche es gleich nochmal …',3500)}
+  S.trips.clear();[...S.veh.keys()].forEach(removeVeh);applyVis();
 }
+setInterval(()=>{if(S.mode==='demo')pollLive()},26000);
 function spawnDemo(){
   [...S.veh.keys()].forEach(removeVeh);
   const c=map.getCenter();demoCenter=c;S._demo=[];
@@ -389,7 +409,7 @@ function spawnDemo(){
   }
 }
 function demoStep(){
-  if(S.mode!=='demo')return;
+  return;
   if(map.getZoom()<MINZOOM){$('#hint').classList.remove('hide');if(S._demo?.length)spawnDemo();applyVis();return}
   $('#hint').classList.add('hide');
   if(!S._demo?.length||map.getCenter().distanceTo(demoCenter)>8000)spawnDemo();
@@ -419,6 +439,7 @@ function openVeh(id,refresh){
       <button class="btn ${fav?'fv':''}" id="vf">${fav?'★ Favorit':'☆ Favorisieren'}</button>
       <button class="btn ${S.follow===id?'fv':''}" id="vz">${S.follow===id?'Folge ich':'Folgen'}</button>
     </div>
+    <div class="note">${d.rt?'📡 Position berechnet aus der Echtzeit-Meldung des Verkehrsbetriebs (kein GPS).':'🕒 Keine Echtzeit-Meldung – Position nur laut Fahrplan. Der Bus kann woanders sein oder ausfallen.'}</div>
     <div class="stops">${(d.nextStopovers||[]).filter(s=>s.stop?.name).slice(0,6).map(s=>{
       const md=dMin(s.arrivalDelay);
       return `<div>${s.stop.name}<span>${hhmm(s.plannedArrival)} <b class="${dCls(md)}">${md>0?'+'+md:''}</b></span></div>`}).join('')||'<div><span>Keine Haltestellen-Infos</span></div>'}</div>`;
@@ -488,6 +509,7 @@ async function searchPlaces(){
     res=r.map(x=>({id:x.type==='STOP'?x.id:null,name:x.name+(x.houseNumber&&!x.name.includes(x.houseNumber)?' '+x.houseNumber:''),type:x.type,lat:x.lat,lon:x.lon,
       area:(x.areas||[]).filter(a=>a.adminLevel>=6&&a.adminLevel<=8).map(a=>a.name).filter((v,i,a)=>a.indexOf(v)===i).slice(0,2).join(', ')}));
   }catch{
+    body.innerHTML='<div class="t2" style="padding:8px">Suche gerade nicht erreichbar</div>';return;
     const m=map.getCenter();
     res=DEMO_STOPS.filter(s=>s.toLowerCase().includes(t.toLowerCase())).concat([t]).slice(0,6)
       .map(s=>({id:null,name:s,type:'STOP',area:'Demo',lat:m.lat+(Math.random()-.5)*.04,lon:m.lng+(Math.random()-.5)*.06}));
@@ -511,7 +533,6 @@ async function pickPlace(p){
   const f=S.from||{lat:map.getCenter().lat,lon:map.getCenter().lng};
   let js=[];
   try{
-    if(S.mode==='demo')throw 0;
     const to=p.id||`${p.lat},${p.lon}`;
     const r=await api('plan',`fromPlace=${f.lat},${f.lon}&toPlace=${encodeURIComponent(to)}&numItineraries=4&transitModes=${modesParam()}&language=de`,20000);
     js=(r.itineraries||[]).map(it=>({legs:it.legs.map(l=>{
@@ -526,7 +547,7 @@ async function pickPlace(p){
         departurePlatform:l.from.track||l.from.scheduledTrack||null,
         pts:l.legGeometry?.points?decodeNear(l.legGeometry.points,near,l.legGeometry.precision):null};
     }).filter(l=>!(l.walking&&(new Date(l.plannedArrival)-new Date(l.plannedDeparture))<30000))}));
-  }catch(e){js=S.mode==='demo'?demoJourneys([f.lat,f.lon],[p.lat,p.lon],p.name):[];if(S.mode!=='demo')toast('Route konnte nicht geladen werden')}
+  }catch(e){js=[];toast('Route konnte nicht geladen werden')}
   S.journeys=js;S.jSel=0;renderJourneys();
 }
 function demoJourneys(a,b,name){
