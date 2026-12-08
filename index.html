@@ -248,7 +248,7 @@ function typeOf(m){
 /* ---------- Map (MapLibre: flüssig, drehbar, kippbar) ---------- */
 const HESSEN=[[7.77,49.39],[10.24,51.66]];
 const map=new maplibregl.Map({
-  container:'map',bounds:HESSEN,pixelRatio:Math.min(window.devicePixelRatio||1,2),antialias:true,fitBoundsOptions:{padding:30},maxPitch:70,maxZoom:20,attributionControl:false,
+  container:'map',bounds:HESSEN,pixelRatio:Math.min(window.devicePixelRatio||1,2),antialias:true,fitBoundsOptions:{padding:30},maxPitch:85,maxZoom:20,attributionControl:false,
   dragRotate:false,pitchWithRotate:false,
   style:{version:8,
     sources:{
@@ -732,7 +732,7 @@ function buildGeo(B,O,tl){
   };
 }
 /* ---------- Echte Gebäudedaten aus OpenStreetMap (Overpass): ganze Häuser mit Typ, Dachform, Höhe, Baujahr ---------- */
-const OSMC=new Map(),OSMQ=new Map(),CH=[.012,.018];
+const OSMC=new Map(),OSMQ=new Map(),CH=[.009,.0135];
 const OVER=['https://overpass-api.de/api/interpreter','https://overpass.kumi.systems/api/interpreter','https://maps.mail.ru/osm/tools/overpass/api/interpreter'];
 function joinRings(ways){
   const segs=ways.map(w=>w.slice()),rings=[];
@@ -755,7 +755,7 @@ async function osmChunk(i,j){
   const job=(async()=>{
     for(const url of OVER){
       try{
-        const r=await get(url+'?data='+encodeURIComponent(ql),30000);
+        const r=await get(url+'?data='+encodeURIComponent(ql),18000);
         const out={b:[],rails:[],trees:[],plats:[]};
         for(const el of r.elements||[]){
           const t=el.tags||{};
@@ -780,15 +780,17 @@ async function osmChunk(i,j){
   OSMQ.set(key,job);const res=await job;OSMQ.delete(key);return res;
 }
 /* Alle Kacheln im Umkreis; fehlende werden im Hintergrund nachgeladen und die Welt dann neu gebaut */
-async function osmArea(lat,lng,R){
+let osmLoading=false;
+function osmArea(lat,lng,R){
   const dLat=R/110540,dLng=R/(111320*Math.cos(lat*RAD));
   const i0=Math.floor((lat-dLat)/CH[0]),i1=Math.floor((lat+dLat)/CH[0]),j0=Math.floor((lng-dLng)/CH[1]),j1=Math.floor((lng+dLng)/CH[1]);
   const keys=[];for(let i=i0;i<=i1;i++)for(let j=j0;j<=j1;j++)keys.push([i,j,((i+.5)*CH[0]-lat)**2+(((j+.5)*CH[1]-lng)*.64)**2]);
   keys.sort((a,b)=>a[2]-b[2]);
   const have=keys.filter(k=>OSMC.has(k[0]+'_'+k[1]));
   const miss=keys.filter(k=>!OSMC.has(k[0]+'_'+k[1]));
-  if(!have.length&&miss.length){const r=await osmChunk(miss[0][0],miss[0][1]);if(!r)return null;have.push(miss.shift())}
-  if(miss.length)(async()=>{let got=false;for(const k of miss){if(await osmChunk(k[0],k[1]))got=true}if(got&&S.set.d3)buildWorld(true)})();
+  /* nichts blockieren: fehlende Kacheln im Hintergrund nacheinander laden, solange gibt es die Häuser aus der Karte */
+  if(miss.length&&!osmLoading){osmLoading=true;(async()=>{let got=false;for(const k of miss){if(await osmChunk(k[0],k[1]))got=true}osmLoading=false;if(got&&S.set.d3)buildWorld(true)})()}
+  if(miss.length)return null;
   const out={b:[],rails:[],trees:[],plats:[]},seen=new Set();
   for(const k of have){const c=OSMC.get(k[0]+'_'+k[1]);if(!c)continue;
     for(const b of c.b){if(seen.has(b.id))continue;seen.add(b.id);out.b.push(b)}
@@ -850,7 +852,7 @@ async function buildWorld(force){
     const d2=cx*cx+cy*cy;if(d2>R*R||ar<6)return null;
     return Object.assign({loc,cx,cy,area:ar,d2,hv:hash(String(key)),base:0},extra);
   };
-  const osm=(S.set.bld&&S.set.q!=='holo')?await osmArea(c.lat,c.lng,Math.min(R,850)):null;
+  const osm=(S.set.bld&&S.set.q!=='holo')?osmArea(c.lat,c.lng,Math.min(R,850)):null;
   if(tok!==W3.tok)return;
   if(osm){
     for(const l of osm.rails)RL.push(l.map(p=>tl(p[0],p[1])));
@@ -907,6 +909,9 @@ async function buildWorld(force){
   for(const b of Bs){geo.add(b);if(performance.now()-t0>8){await nextFrame();if(tok!==W3.tok)return;t0=performance.now()}}
   /* Bäume */
   const trees=[];
+  const TL=[];if(S.set.trees){for(const f of q('transportation')){const cl=f.properties?.class;if(!cl||cl==='path'&&false)continue;const g=f.geometry,ls=g.type==='LineString'?[g.coordinates]:g.type==='MultiLineString'?g.coordinates:[];for(const l of ls)TL.push({w:({motorway:14,trunk:11,primary:9,secondary:8,tertiary:7,minor:5.5,service:4,track:3,path:2,rail:4.5,transit:4})[cl]||3,l:l.map(p=>tl(p[1],p[0]))})}RL.forEach(l=>TL.push({w:4.5,l}))}
+  const TG=new Map();for(const t of TL)for(const p of t.l){const k=Math.floor(p[0]/80)+','+Math.floor(p[1]/80);(TG.get(k)||TG.set(k,[]).get(k)).push(t)}
+  const onWay=(x,y)=>{const k0=Math.floor(x/80),k1=Math.floor(y/80),seen=new Set();for(let i=-1;i<=1;i++)for(let j=-1;j<=1;j++)for(const t of TG.get((k0+i)+','+(k1+j))||[]){if(seen.has(t))continue;seen.add(t);if(nearLineLocal(x,y,[t.l],t.w))return true}return false};
   if(S.set.trees){
     const seenT=new Set(),MAX=4500;
     const add=(f,sp,mix)=>{
@@ -919,7 +924,7 @@ async function buildWorld(force){
           if(trees.length>=MAX)return;const key=gx+'_'+gy+'_'+sp;if(seenT.has(key))continue;
           const lng=(gx+rnd(gx,gy))*dLng,lat=(gy+rnd(gy,gx+7))*dLat;
           if(!inPoly(lng,lat,r))continue;let hole=false;for(let k=1;k<rings.length;k++)if(inPoly(lng,lat,rings[k])){hole=true;break}if(hole)continue;
-          const l=tl(lat,lng);if(l[0]*l[0]+l[1]*l[1]>R*R*1.2)continue;
+          const l=tl(lat,lng);if(l[0]*l[0]+l[1]*l[1]>R*R*1.2)continue;if(onWay(l[0],l[1]))continue;
           seenT.add(key);trees.push([l[0],l[1],rnd(gx+3,gy)<mix?1:0,.75+rnd(gx,gy+3)*.6,rnd(gx+9,gy+1)]);
         }
       }
@@ -1166,6 +1171,7 @@ async function pollLive(force){
 function buildPath(tr){
   const P=[],C=[];
   for(const s of tr.segs){
+    if(!s.raw)s.raw=s.pts;s.pts=snapPts(s.raw,tr.type!=='bus');
     s.pts.forEach((p,i)=>{
       if(!P.length){P.push(p);C.push(0)}
       else{const d=dist(P[P.length-1],p);if(!(i===0&&d<5)){P.push(p);C.push(C[C.length-1]+d)}}
@@ -1212,7 +1218,7 @@ let lastF=0,lastCount=0,lastD3=null;
 function frame(t){
   requestAnimationFrame(frame);
   if(!S.ready)return;
-  const d3=S.set.d3,iv=d3&&!W3.ready?50:33;
+  const d3=S.set.d3,iv=d3?(W3.ready?15:50):33;
   if(t-lastF<iv)return;lastF=t;
   const now=Date.now(),z=map.getZoom(),c=map.getCenter();
   const pxm=Math.pow(2,z)/(78271.517*Math.cos(c.lat*RAD));
@@ -1245,7 +1251,7 @@ function frame(t){
     if(use3)len=ty.L*k3;
     for(let i=0;i<cars;i++){
       const sc=mid+kk*(tot/2-ty.L/2-i*(ty.L+.6));
-      const p=posAt(tr,sc),brg=bearing(posAt(tr,sc-3),posAt(tr,sc+3));
+      const p=posAt(tr,sc),brg=bearing(posAt(tr,sc-6),posAt(tr,sc+6));
       if(i===0){center=p;S.cpos.set(tr.id,p)}
       if(!skin)break;
       const tail=cars>1&&i===cars-1,vid=bus?'bus':ty.img+'-'+(i===0||tail?'h':(i===1&&cars>2?'p':'m'));
@@ -1345,10 +1351,17 @@ $('#fSet').onclick=()=>$('#settings').classList.contains('show')?closeSettings()
 $('#setClose').onclick=closeSettings;
 $('#f3d').onclick=()=>{set3D(!S.set.d3);if($('#settings').classList.contains('show'))renderSettings()};
 /* 3D-Gebäude erst bei Bedarf laden – wenn der Server mal nicht geht, läuft der Rest trotzdem */
+function ensureOMT(){
+  try{
+    if(!map.getSource('omt'))map.addSource('omt',{type:'vector',url:'https://tiles.openfreemap.org/planet',attribution:'OpenFreeMap'});
+    if(!map.getLayer('snap-src'))map.addLayer({id:'snap-src',type:'line',source:'omt','source-layer':'transportation',minzoom:12,filter:['in',['get','class'],['literal',['rail','transit','motorway','trunk','primary','secondary','tertiary','minor','service','busway']]],paint:{'line-opacity':.01,'line-width':1}},'lbl');
+    return true;
+  }catch(e){return false}
+}
 function ensureBuildings(){
   if(map.getLayer('bld'))return true;
   try{
-    if(!map.getSource('omt'))map.addSource('omt',{type:'vector',url:'https://tiles.openfreemap.org/planet',attribution:'OpenFreeMap'});
+    if(!ensureOMT())return false;
     const MW=m=>['interpolate',['exponential',2],['zoom'],10,m*1024/49790,22,m*4194304/49790];
     const RC=['match',['get','class'],'motorway',22,'trunk',18,'primary',14,'secondary',12,'tertiary',10,'minor',7.5,'service',4.5,'busway',7,'track',3,3];
     const ROADF=['all',['in',['get','class'],['literal',['motorway','trunk','primary','secondary','tertiary','minor','service','busway','track']]],['!=',['get','brunnel'],'tunnel']];
@@ -1356,8 +1369,12 @@ function ensureBuildings(){
     map.addLayer({id:'rd-side',type:'line',source:'omt','source-layer':'transportation',minzoom:13,filter:ROADF,layout:{visibility:'none','line-cap':'round','line-join':'round'},paint:{'line-color':'#cfcdc6','line-width':mw(['+',RC,3.5])}},'lbl');
     map.addLayer({id:'rd',type:'line',source:'omt','source-layer':'transportation',minzoom:13,filter:ROADF,layout:{visibility:'none','line-cap':'round','line-join':'round'},paint:{'line-color':'#3a3c40','line-width':mw(RC)}},'lbl');
     map.addLayer({id:'rd-mark',type:'line',source:'omt','source-layer':'transportation',minzoom:15,filter:['all',ROADF,['in',['get','class'],['literal',['motorway','trunk','primary','secondary','tertiary']]]],layout:{visibility:'none'},paint:{'line-color':'#f2f2f2','line-opacity':.85,'line-width':MW(.18),'line-dasharray':[10,12]}},'lbl');
-    map.addLayer({id:'rd-rail',type:'line',source:'omt','source-layer':'transportation',minzoom:13,filter:['all',['in',['get','class'],['literal',['rail','transit']]],['!=',['get','brunnel'],'tunnel']],layout:{visibility:'none'},paint:{'line-color':'#7d7264','line-width':MW(3.6)}},'lbl');
-    map.addLayer({id:'rd-rail2',type:'line',source:'omt','source-layer':'transportation',minzoom:15,filter:['all',['in',['get','class'],['literal',['rail','transit']]],['!=',['get','brunnel'],'tunnel']],layout:{visibility:'none'},paint:{'line-color':'#3b3530','line-width':MW(2.6),'line-dasharray':[.25,.5]}},'lbl');
+    const RF=['all',['in',['get','class'],['literal',['rail','transit']]],['!=',['get','brunnel'],'tunnel']];
+    const MWmin=(m,mn)=>['interpolate',['exponential',2],['zoom'],10,Math.max(mn,m*1024/49790),16,Math.max(mn,m*65536/49790),22,m*4194304/49790];
+    map.addLayer({id:'rd-rail',type:'line',source:'omt','source-layer':'transportation',minzoom:13,filter:RF,layout:{visibility:'none','line-join':'round'},paint:{'line-color':'#6e655b','line-width':MW(3.8)}},'lbl');
+    map.addLayer({id:'rd-rail2',type:'line',source:'omt','source-layer':'transportation',minzoom:16,filter:RF,layout:{visibility:'none'},paint:{'line-color':'#4a3f36','line-width':MW(2.6),'line-dasharray':[.12,.28]}},'lbl');
+    for(const [id,o] of [['rd-rail-l',-.75],['rd-rail-r',.75]])map.addLayer({id,type:'line',source:'omt','source-layer':'transportation',minzoom:15,filter:RF,layout:{visibility:'none','line-join':'round'},
+      paint:{'line-color':'#d6d8da','line-width':MWmin(.14,.8),'line-offset':MW(o)}},'lbl');
     map.addLayer({id:'rd-path',type:'line',source:'omt','source-layer':'transportation',minzoom:15,filter:['==',['get','class'],'path'],layout:{visibility:'none','line-cap':'round'},paint:{'line-color':'#d8d2c2','line-width':MW(2),'line-opacity':.8}},'lbl');
     map.addLayer({id:'wood',type:'fill',source:'omt','source-layer':'landcover',minzoom:11,filter:['==',['get','class'],'wood'],layout:{visibility:'none'},
       paint:{'fill-color':'#1d3b17','fill-opacity':.28}},'route-glow');
@@ -1380,7 +1397,7 @@ function applyMode(){
     map.setLayoutProperty('bld-src','visibility',ok&&W3.ready?'visible':'none');
     map.setPaintProperty('bld-src','fill-opacity',S.set.bld&&q!=='holo'?.12:.001);
     map.setLayoutProperty('wood','visibility',ok&&S.set.trees?'visible':'none');
-    for(const l of ['rd-side','rd','rd-mark','rd-rail','rd-rail2','rd-path'])map.setLayoutProperty(l,'visibility',ok&&S.set.roads?'visible':'none');
+    for(const l of ['rd-side','rd','rd-mark','rd-rail','rd-rail2','rd-rail-l','rd-rail-r','rd-path'])map.setLayoutProperty(l,'visibility',ok&&S.set.roads?'visible':'none');
   }
   map.setPaintProperty('sat','raster-saturation',hi?-.28:0);map.setPaintProperty('sat','raster-brightness-max',hi?.9:1);
   try{map.setSky(hi?{'sky-color':'#0d1118','horizon-color':'#3b4553','fog-color':'#1c222b','sky-horizon-blend':.6,'horizon-fog-blend':.6,'fog-ground-blend':.75,'atmosphere-blend':.5}:{'sky-color':'#000000','horizon-color':'#000000','fog-color':'#000000','fog-ground-blend':1,'horizon-fog-blend':0,'sky-horizon-blend':0,'atmosphere-blend':0})}catch(e){}
@@ -1580,6 +1597,54 @@ function drawRoute(j){
     try{map.fitBounds(b,{padding:{top:200,bottom:Math.round(innerHeight*.5),left:30,right:70},maxZoom:16,duration:900})}catch{}
   }
 }
+/* ================= Fahrzeuge auf echte Straßen/Gleise legen ================= */
+/* Viele Busfahrpläne haben keine Streckenform – dann käme nur eine gerade Linie von Halt zu Halt (quer durch Wald).
+   Solche geraden Stücke werden hier an die echten Straßen bzw. Gleise aus der Karte „angelegt“. */
+const SNAP={o:null,grid:new Map(),cell:60,ready:false,cache:new Map()};
+const ROADC=['motorway','trunk','primary','secondary','tertiary','minor','service','busway'];
+function snapLocal(lat,lng){return [(lng-SNAP.o[1])*111320*Math.cos(SNAP.o[0]*RAD),(lat-SNAP.o[0])*110540]}
+function snapGeo(x,y){return [SNAP.o[0]+y/110540,SNAP.o[1]+x/(111320*Math.cos(SNAP.o[0]*RAD))]}
+function rebuildSnap(){
+  let fs=[];try{fs=map.querySourceFeatures('omt',{sourceLayer:'transportation'})}catch(e){return}
+  if(!fs.length)return;
+  const c=map.getCenter();SNAP.o=[c.lat,c.lng];SNAP.grid=new Map();SNAP.cache.clear();let id=0;
+  for(const f of fs){
+    const cl=f.properties?.class,rail=cl==='rail'||cl==='transit',road=ROADC.includes(cl);if(!rail&&!road)continue;
+    const g=f.geometry,ls=g.type==='LineString'?[g.coordinates]:g.type==='MultiLineString'?g.coordinates:[];
+    for(const l of ls){id++;const pts=l.map(p=>snapLocal(p[1],p[0]));
+      for(let i=0;i<pts.length-1;i++){const a=pts[i],b=pts[i+1],sg={a,b,rail,id};
+        const x0=Math.floor(Math.min(a[0],b[0])/SNAP.cell),x1=Math.floor(Math.max(a[0],b[0])/SNAP.cell),y0=Math.floor(Math.min(a[1],b[1])/SNAP.cell),y1=Math.floor(Math.max(a[1],b[1])/SNAP.cell);
+        if((x1-x0)*(y1-y0)>400)continue;
+        for(let x=x0;x<=x1;x++)for(let y=y0;y<=y1;y++){const k=x+','+y;(SNAP.grid.get(k)||SNAP.grid.set(k,[]).get(k)).push(sg)}}}
+  }
+  SNAP.ready=SNAP.grid.size>0;
+}
+function nearestSeg(x,y,rail,r,prefer){
+  const gx=Math.floor(x/SNAP.cell),gy=Math.floor(y/SNAP.cell);let best=null,bd=r*r;
+  for(let i=-1;i<=1;i++)for(let j=-1;j<=1;j++)for(const s of SNAP.grid.get((gx+i)+','+(gy+j))||[]){
+    if(s.rail!==rail)continue;const dx=s.b[0]-s.a[0],dy=s.b[1]-s.a[1],t=Math.max(0,Math.min(1,((x-s.a[0])*dx+(y-s.a[1])*dy)/(dx*dx+dy*dy||1)));
+    const px=s.a[0]+dx*t,py=s.a[1]+dy*t;let d=(px-x)**2+(py-y)**2;if(prefer!=null&&s.id!==prefer)d+=144;
+    if(d<bd){bd=d;best={x:px,y:py,id:s.id}}}
+  return best;
+}
+function snapPts(pts,rail){
+  if(!SNAP.ready||pts.length>4)return pts;
+  const key=(rail?'r':'b')+pts.map(p=>p[0].toFixed(5)+','+p[1].toFixed(5)).join('|');if(SNAP.cache.has(key))return SNAP.cache.get(key);
+  const L=pts.map(p=>snapLocal(p[0],p[1]));let len=0;for(let i=0;i<L.length-1;i++)len+=Math.hypot(L[i+1][0]-L[i][0],L[i+1][1]-L[i][1]);
+  if(len<120||len>9000){SNAP.cache.set(key,pts);return pts}
+  const step=rail?14:10,r=rail?70:40,out=[pts[0]];let prev=null,miss=0,n=0;
+  for(let i=0;i<L.length-1;i++){const a=L[i],b=L[i+1],l=Math.hypot(b[0]-a[0],b[1]-a[1]),k=Math.max(1,Math.round(l/step));
+    for(let j=1;j<k;j++){n++;const x=a[0]+(b[0]-a[0])*j/k,y=a[1]+(b[1]-a[1])*j/k,s=nearestSeg(x,y,rail,r,prev);
+      if(s){prev=s.id;out.push(snapGeo(s.x,s.y))}else miss++}
+    out.push(pts[i+1]);}
+  const res=n&&miss/n>.35?pts:out;
+  SNAP.cache.set(key,res);if(SNAP.cache.size>4000)SNAP.cache.clear();return res;
+}
+function nearLineLocal(x,y,lines,r){for(const l of lines){for(let i=0;i<l.length-1;i++){const a=l[i],b=l[i+1];
+  if((x<Math.min(a[0],b[0])-r)||(x>Math.max(a[0],b[0])+r)||(y<Math.min(a[1],b[1])-r)||(y>Math.max(a[1],b[1])+r))continue;
+  const dx=b[0]-a[0],dy=b[1]-a[1],t=Math.max(0,Math.min(1,((x-a[0])*dx+(y-a[1])*dy)/(dx*dx+dy*dy||1)));if((a[0]+dx*t-x)**2+(a[1]+dy*t-y)**2<r*r)return true}}return false}
+map.on('idle',()=>{clearTimeout(SNAP.t);SNAP.t=setTimeout(()=>{const c=map.getCenter();if(!SNAP.o||dist(SNAP.o,[c.lat,c.lng])>1500||!SNAP.ready){rebuildSnap();S.trips.forEach(tr=>buildPath(tr))}},400)});
+
 /* ================= Bahnhöfe ================= */
 S.stations=new Map();const STC=new Map();
 async function loadStations(){
@@ -1640,7 +1705,7 @@ let kLast=0;
   if(has('w')||has('arrowup'))dy-=sp;if(has('s')||has('arrowdown'))dy+=sp;if(has('a')||has('arrowleft'))dx-=sp;if(has('d')||has('arrowright'))dx+=sp;
   if(dx||dy){if(S.follow){S.follow=null}map.panBy([dx,dy],{duration:0})}
   if(has('q')||has('e')){if(!S.set.d3)set3D(true);map.setBearing(map.getBearing()+(has('e')?1:-1)*dt*.09)}
-  if(has('r')||has('f')){if(!S.set.d3&&has('r'))set3D(true);map.setPitch(Math.max(0,Math.min(70,map.getPitch()+(has('r')?1:-1)*dt*.06)))}
+  if(has('r')||has('f')){if(!S.set.d3&&has('r'))set3D(true);map.setPitch(Math.max(0,Math.min(85,map.getPitch()+(has('r')?1:-1)*dt*.06)))}
   if(has('+')||has('=')||has('-'))map.setZoom(map.getZoom()+(has('-')?-1:1)*dt*.003);
 })(0);
 
@@ -1778,7 +1843,7 @@ function init(){
   for(const id in SPR)if(!map.hasImage(id))map.addImage(id,SPR[id],{pixelRatio:id==='stop-h'?2:PR});
   S.ready=true;applyMode();
   if(S.set.d3)map.easeTo({pitch:62,bearing:-20,duration:0});
-  pollLive();renderStations();loadStations();map.keyboard.disable();
+  ensureOMT();pollLive();renderStations();loadStations();map.keyboard.disable();
 }
 map.on('style.load',init);map.on('load',init);if(map.isStyleLoaded())init();
 if(store.get('rloc',null)===1)locate(true);else setTimeout(()=>showPerm(),600);
