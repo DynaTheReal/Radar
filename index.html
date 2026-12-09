@@ -181,6 +181,7 @@ html,body{height:100%;background:#000;color:var(--txt);font-family:-apple-system
 
 <div id="fabs">
   <div class="fab glass" id="fLoc" title="Mein Standort"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg></div>
+  <div class="fab glass" id="fNorth" title="Norden" style="display:none"><svg viewBox="0 0 24 24" id="compass"><path d="M12 3l4 9h-8z" fill="#fff" stroke="none"/><path d="M12 21l-4-9h8z" fill="none"/></svg></div>
   <div class="fab glass txt" id="f3d" title="3D-Modus">3D</div>
   <div class="fab glass" id="fSet" title="Einstellungen"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></div>
   <div class="fab glass" id="fFav" title="Nur Favoriten"><svg viewBox="0 0 24 24"><path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1-4.4-4.3 6.1-.9z"/></svg></div>
@@ -217,7 +218,7 @@ const VERS=['v6','v5','v4','v3','v2','v1'];
 const $=s=>document.querySelector(s);
 const store={get(k,d){try{return JSON.parse(localStorage.getItem(k))??d}catch{return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch{}}};
 const MINZOOM=10;
-const DEF={busSkin:true,railSkin:true,badge:true,d3:false,bld:true,trees:true,roads:true,q:'high'};
+const DEF={busSkin:true,railSkin:true,badge:true,d3:false,bld:true,trees:true,roads:true,q:'high',arrows:false};
 
 /* ---------- State ---------- */
 const S={
@@ -251,7 +252,7 @@ function typeOf(m){
 const HESSEN=[[7.77,49.39],[10.24,51.66]];
 const map=new maplibregl.Map({
   container:'map',bounds:HESSEN,pixelRatio:Math.min(window.devicePixelRatio||1,2),antialias:true,fitBoundsOptions:{padding:30},maxPitch:85,maxZoom:20,attributionControl:false,
-  dragRotate:false,pitchWithRotate:false,
+  dragRotate:true,pitchWithRotate:true,
   style:{version:8,
     sources:{
       sat:{type:'raster',tiles:['https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}'],tileSize:256,maxzoom:19,attribution:'Esri'},
@@ -261,7 +262,8 @@ const map=new maplibregl.Map({
       route:{type:'geojson',data:{type:'FeatureCollection',features:[]}},
       vroute:{type:'geojson',data:{type:'FeatureCollection',features:[]}},
       stops:{type:'geojson',data:{type:'FeatureCollection',features:[]}},
-      stations:{type:'geojson',data:{type:'FeatureCollection',features:[]}}
+      stations:{type:'geojson',data:{type:'FeatureCollection',features:[]}},
+      arrows:{type:'geojson',data:{type:'FeatureCollection',features:[]}}
     },
     layers:[
       {id:'sat',type:'raster',source:'sat'},
@@ -278,6 +280,9 @@ const map=new maplibregl.Map({
       {id:'vr-stops',type:'circle',source:'vroute',filter:['in',['get','k'],['literal',['spast','snext']]],
         paint:{'circle-radius':['case',['==',['get','sel'],1],5,3.5],'circle-color':['case',['==',['get','k'],'snext'],'#000','#555'],'circle-stroke-color':['case',['==',['get','k'],'snext'],'#fff','#9aa0a6'],'circle-stroke-width':2.5}},
       {id:'stops-2d',type:'symbol',source:'stops',minzoom:15,layout:{'icon-image':'stop-h','icon-allow-overlap':true,'icon-size':['interpolate',['linear'],['zoom'],15,.7,18,1]}},
+      {id:'arrow-glow',type:'line',source:'arrows',paint:{'line-color':['get','c'],'line-width':10,'line-blur':8,'line-opacity':.7}},
+      {id:'arrow-fill',type:'fill',source:'arrows',paint:{'fill-color':['get','c'],'fill-opacity':.6}},
+      {id:'arrow-3d',type:'fill-extrusion',source:'arrows',layout:{visibility:'none'},paint:{'fill-extrusion-color':['get','c'],'fill-extrusion-base':.15,'fill-extrusion-height':.55,'fill-extrusion-opacity':.75}},
       {id:'veh-glow',type:'circle',source:'veh',filter:['==',['get','kind'],'glow'],
         paint:{'circle-radius':['get','r'],'circle-color':'#fff','circle-opacity':.35,'circle-blur':.9,'circle-pitch-alignment':'map'}},
       {id:'veh-skin',type:'symbol',source:'veh',filter:['==',['get','kind'],'skin'],
@@ -1039,7 +1044,7 @@ async function loadRoute(id){
     for(const l of r.legs||[]){
       if(!l.legGeometry?.points)continue;
       const lp=decodeNear(l.legGeometry.points,[l.from.lat,l.from.lon],l.legGeometry.precision);pts=pts.concat(lp);
-      const st=x=>({name:x.name,lat:x.lat,lon:x.lon});
+      const st=x=>({name:x.name,lat:x.lat,lon:x.lon,t:+new Date(x.arrival||x.departure||x.scheduledArrival||x.scheduledDeparture),st:+new Date(x.scheduledArrival||x.scheduledDeparture||x.arrival||x.departure)});
       stops.push(st(l.from));for(const s of l.intermediateStops||[])stops.push(st(s));stops.push(st(l.to));
     }
     if(pts.length>1)route={pts,stops,full:true};
@@ -1323,19 +1328,20 @@ function openVeh(id,refresh){
       <button class="btn ${S.follow===id?'fv':''}" id="vz">${S.follow===id?'Folge ich':'Folgen'}</button>
     </div>
     <div class="note">${tr.rt?'📡 Position berechnet aus der Echtzeit-Meldung des Verkehrsbetriebs (kein GPS).':'🕒 Keine Echtzeit-Meldung – Position nur laut Fahrplan. Das Fahrzeug kann woanders sein oder ausfallen.'}</div>
-    <div class="stops">${(tr.next||[]).filter(s=>s.name).slice(0,6).map(s=>`<div>${s.name}<span>${hhmm(s.planned)} <b class="${dCls(s.delay)}">${s.delay>0?'+'+s.delay:''}</b></span></div>`).join('')||'<div><span>Keine Haltestellen-Infos</span></div>'}</div>`;
+    <div class="stops">${(()=>{const r=S.routes.get(id);if(r?.full&&r.stops?.length){const now=Date.now(),up=r.stops.filter(s=>s.t&&s.t>=now-30000);
+        if(up.length)return up.slice(0,8).map(s=>{const dm=Math.round((s.t-s.st)/60000);return `<div>${s.name}<span>${hhmm(s.st)} <b class="${dCls(dm)}">${dm>0?'+'+dm:''}</b> · ${minTxt(s.t)}</span></div>`}).join('')}return null})()||(tr.next||[]).filter(s=>s.name).slice(0,6).map(s=>`<div>${s.name}<span>${hhmm(s.planned)} <b class="${dCls(s.delay)}">${s.delay>0?'+'+s.delay:''}</b></span></div>`).join('')||'<div><span>Keine Haltestellen-Infos</span></div>'}</div>`;
   $('#vcard').classList.add('show');$('#sheet').style.opacity=0;$('#sheet').style.pointerEvents='none';
   $('#vc').onclick=closeVeh;
   $('#vf').onclick=()=>{toggleFav(k);openVeh(id,true);toast(S.favs.has(k)?`⭐ ${lineName(tr.line)} favorisiert`:'Favorit entfernt')};
   $('#vz').onclick=()=>{S.follow=S.follow===id?null:id;const p=S.pos.get(id);if(S.follow&&p)map.easeTo({center:[p[1],p[0]],zoom:Math.max(map.getZoom(),16),duration:700});openVeh(id,true)};
   const p=S.pos.get(id);if(!refresh&&p&&!S.follow)map.easeTo({center:[p[1],p[0]],duration:600});
 }
-function closeVeh(){$('#vcard').classList.remove('show');S.sel=null;S.selStop=null;S.selLine=null;setTimeout(drawRoutes,30);S.follow=null;$('#sheet').style.opacity=1;$('#sheet').style.pointerEvents=''}
+function closeVeh(){$('#vcard').classList.remove('show');S.sel=null;if(S.selStop)clearArrows();S.selStop=null;S.selLine=null;setTimeout(drawRoutes,30);S.follow=null;$('#sheet').style.opacity=1;$('#sheet').style.pointerEvents=''}
 map.on('dragstart',()=>{if(S.follow){S.follow=null;if(S.sel)openVeh(S.sel,true)}});
 
 /* ---------- Einstellungen & 3D ---------- */
 const SETS=[['busSkin','🚌','Bus-Skin','Busse sehen von oben echt aus'],['railSkin','🚆','Bahn-Skin','Bahnen mit echten Wagen, fahren durch Kurven'],
-  ['badge','🏷️','Liniensymbol','Liniennummer zusätzlich auf den Fahrzeugen'],['d3','🧊','3D-Modus','Kippen & drehen wie bei Google Maps'],['bld','🏠','Häuser','Echte Häuser: Wohnhaus, Schule, Kirche, Büro …'],['trees','🌳','Bäume','Wälder, Parks & Straßenbäume'],['roads','🛣️','Straßen','Saubere Straßen mit Markierungen & Gleisen']];
+  ['badge','🏷️','Liniensymbol','Liniennummer zusätzlich auf den Fahrzeugen'],['d3','🧊','3D-Modus','Kippen & drehen wie bei Google Maps'],['bld','🏠','Häuser','Echte Häuser: Wohnhaus, Schule, Kirche, Büro …'],['trees','🌳','Bäume','Wälder, Parks & Straßenbäume'],['roads','🛣️','Straßen','Saubere Straßen mit Markierungen & Gleisen'],['arrows','➡️','Richtungspfeile','Pfeile auf der Straße an Haltestellen, Linien in Pfeilfarbe']];
 const QS=[['flat','Flach','nur Karte'],['holo','Hologramm','Glas-Häuser'],['high','High','echte 3D-Welt']];
 function renderSettings(){
   const qh=`<div class="srow" style="flex-direction:column;align-items:stretch;cursor:default"><div class="row"><div class="ico">✨</div><div style="flex:1"><div class="t1">3D-Stil</div><div class="t2">Wie die Welt im 3D-Modus aussieht</div></div></div>
@@ -1346,12 +1352,14 @@ function renderSettings(){
     saveSet();applyMode();buildWorld(true);renderSettings();
     toast(S.set.q==='high'?'✨ High – echte 3D-Welt':S.set.q==='holo'?'Hologramm-Häuser':'Flach – nur Karte & Fahrzeuge')});
   $('#setList').querySelectorAll('.srow[data-k]').forEach(r=>r.onclick=()=>{const k=r.dataset.k;
-    if(k==='d3')set3D(!S.set.d3);else{S.set[k]=!S.set[k];saveSet();applyMode();if(k==='bld'||k==='trees'||k==='roads')buildWorld(true)}renderSettings()});
+    if(k==='d3')set3D(!S.set.d3);else{S.set[k]=!S.set[k];saveSet();applyMode();if(k==='bld'||k==='trees'||k==='roads')buildWorld(true);if(k==='arrows'){if(!S.set.arrows)clearArrows();else if(S.selStop)stopArrows(S.selStop)}}renderSettings()});
 }
 function openSettings(){closeVeh();renderSettings();$('#settings').classList.add('show');$('#sheet').style.opacity=0;$('#sheet').style.pointerEvents='none'}
 function closeSettings(){if(!$('#settings').classList.contains('show'))return;$('#settings').classList.remove('show');$('#sheet').style.opacity=1;$('#sheet').style.pointerEvents=''}
 $('#fSet').onclick=()=>$('#settings').classList.contains('show')?closeSettings():openSettings();
 $('#setClose').onclick=closeSettings;
+map.on('rotate',()=>{const b=map.getBearing();$('#fNorth').style.display=Math.abs(b)>.5?'grid':'none';$('#compass').style.transform=`rotate(${-b}deg)`});
+$('#fNorth').onclick=()=>map.easeTo({bearing:0,duration:500});
 $('#f3d').onclick=()=>{set3D(!S.set.d3);if($('#settings').classList.contains('show'))renderSettings()};
 /* 3D-Gebäude erst bei Bedarf laden – wenn der Server mal nicht geht, läuft der Rest trotzdem */
 function ensureOMT(){
@@ -1409,11 +1417,14 @@ function applyMode(){
   map.setLayoutProperty('veh-skin','visibility',d3?'none':'visible');
   map.setLayoutProperty('veh-3d','visibility',d3?'visible':'none');
   $('#f3d').textContent=d3?'2D':'3D';$('#f3d').classList.toggle('on',d3);
-  if(d3){map.dragRotate.enable();map.touchZoomRotate.enableRotation();map.touchPitch.enable()}
-  else{map.dragRotate.disable();map.touchZoomRotate.disableRotation();map.touchPitch.disable()}
+  map.dragRotate.enable();map.touchZoomRotate.enableRotation();
+  if(d3){map.setMaxPitch(85);map.touchPitch.enable();map.dragPan.enable({linearity:.2,maxSpeed:520,deceleration:4200})}
+  else{map.touchPitch.disable();if(map.getPitch()>0)map.setPitch(0);map.setMaxPitch(0);map.dragPan.enable({linearity:.3,maxSpeed:1100,deceleration:2800})}
+  map.setLayoutProperty('arrow-3d','visibility',d3?'visible':'none');map.setLayoutProperty('arrow-fill','visibility',d3?'none':'visible');
 }
 function set3D(on){
   S.set.d3=on;saveSet();applyMode();
+  if(on)map.setMaxPitch(85);
   if(on)map.easeTo({pitch:62,bearing:map.getBearing()||-20,zoom:Math.max(map.getZoom(),15.5),duration:1100});
   else map.easeTo({pitch:0,bearing:0,duration:900});
   toast(on?'🧊 3D – mit zwei Fingern kippen & drehen':'2D-Ansicht');
@@ -1713,6 +1724,41 @@ let kLast=0;
   if(has('+')||has('=')||has('-'))map.setZoom(map.getZoom()+(has('-')?-1:1)*dt*.003);
 })(0);
 
+/* ================= Richtungspfeile an Haltestellen (Hologramm auf der Straße) ================= */
+const DIRC=['#5eead4','#fcd34d'];
+function getRoute(id){return new Promise(res=>{const r=S.routes.get(id);if(r&&!r.loading)return res(r);loadRoute(id);let n=0;const t=setInterval(()=>{const q=S.routes.get(id);if((q&&!q.loading)||++n>40){clearInterval(t);res(q)}},250)})}
+function clearArrows(){if(S.ready&&map.getSource('arrows'))map.getSource('arrows').setData({type:'FeatureCollection',features:[]})}
+async function stopArrows(ss){
+  if(!S.set.arrows||!ss.deps?.length)return;
+  const groups=new Map();for(const d of ss.deps){const k=d.line+'|'+d.dir;if(!groups.has(k))groups.set(k,d)}
+  const list=[...groups.entries()].slice(0,8),res=[];
+  await Promise.all(list.map(async([k,d])=>{const r=await getRoute(d.trip);if(!r?.pts||r.pts.length<2)return;
+    const sp=[ss.lat,ss.lon],cs=Math.cos(ss.lat*RAD);let bi=0,bd=1e18,bq=null;
+    for(let i=0;i<r.pts.length-1;i++){const A=r.pts[i],B=r.pts[i+1],ax=(A[1]-sp[1])*cs,ay=A[0]-sp[0],bx=(B[1]-sp[1])*cs,by=B[0]-sp[0],dx=bx-ax,dy=by-ay,t=Math.max(0,Math.min(1,-(ax*dx+ay*dy)/(dx*dx+dy*dy||1e-12)));
+      const q=[A[0]+(B[0]-A[0])*t,A[1]+(B[1]-A[1])*t],d=dist(q,sp);if(d<bd){bd=d;bi=i;bq=q}}
+    if(!bq||bd>120)return;
+    const fw=[bq];let acc=0,prev=bq;for(let i=bi+1;i<r.pts.length&&acc<48;i++){const dd=dist(prev,r.pts[i]);if(acc+dd>48){const t=(48-acc)/dd;fw.push([prev[0]+(r.pts[i][0]-prev[0])*t,prev[1]+(r.pts[i][1]-prev[1])*t]);acc=48;break}acc+=dd;fw.push(r.pts[i]);prev=r.pts[i]}
+    if(fw.length<2||acc<8)return;res.push({k,brg:bearing(fw[0],fw[fw.length-1]),fw})}));
+  if(S.selStop!==ss||!res.length)return;
+  const cl=[];for(const r of res){let c=cl.find(c=>{const a=Math.abs(((r.brg-c.brg)%360+540)%360-180);return a<70});if(!c&&cl.length<2){c={brg:r.brg,fw:r.fw,ks:[]};cl.push(c)}if(c)c.ks.push(r.k)}
+  ss.dirCol={};const fs=[];
+  cl.forEach((c,i)=>{c.ks.forEach(k=>ss.dirCol[k]=DIRC[i]);fs.push(arrowPoly(c.fw,DIRC[i]))});
+  map.getSource('arrows').setData({type:'FeatureCollection',features:fs});
+  if(S.selLine)renderLine();else renderStop();
+}
+function arrowPoly(pts,color){
+  const o=pts[0],L=p=>[(p[1]-o[1])*111320*Math.cos(o[0]*RAD),(p[0]-o[0])*110540],G=q=>[o[1]+q[0]/(111320*Math.cos(o[0]*RAD)),o[0]+q[1]/110540];
+  let P=pts.map(L);const tot=P.reduce((s,p,i)=>i?s+Math.hypot(p[0]-P[i-1][0],p[1]-P[i-1][1]):0,0),head=Math.min(9,tot*.3),w=2.1,hw=4.6;
+  /* Schaft bis kurz vor die Spitze */
+  const shaft=[];let acc=0;shaft.push(P[0]);
+  for(let i=1;i<P.length;i++){const a=P[i-1],b=P[i],l=Math.hypot(b[0]-a[0],b[1]-a[1]);if(acc+l>=tot-head){const t=(tot-head-acc)/l;shaft.push([a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t]);break}acc+=l;shaft.push(b)}
+  const tip=P[P.length-1],Lf=[],Rt=[];
+  for(let i=0;i<shaft.length;i++){const a=shaft[Math.max(0,i-1)],b=shaft[Math.min(shaft.length-1,i+1)],dx=b[0]-a[0],dy=b[1]-a[1],l=Math.hypot(dx,dy)||1;Lf.push([shaft[i][0]-dy/l*w,shaft[i][1]+dx/l*w]);Rt.push([shaft[i][0]+dy/l*w,shaft[i][1]-dx/l*w])}
+  const e=shaft[shaft.length-1],pe=shaft[Math.max(0,shaft.length-2)],dx=tip[0]-pe[0],dy=tip[1]-pe[1],l=Math.hypot(dx,dy)||1;
+  const ring=[...Lf,[e[0]-dy/l*hw,e[1]+dx/l*hw],tip,[e[0]+dy/l*hw,e[1]-dx/l*hw],...Rt.reverse()];ring.push(ring[0]);
+  return {type:'Feature',properties:{c:color},geometry:{type:'Polygon',coordinates:[ring.map(G)]}};
+}
+
 /* ================= Haltestellen: Abfahrten, Linien, Erinnerungen ================= */
 S.rem=store.get('rrem',[]);
 const saveRem=()=>store.set('rrem',S.rem.map(r=>({...r,state:undefined})));
@@ -1721,7 +1767,8 @@ function stopGroup(s){const g=[];S.stops.forEach(o=>{if(o.name===s.name&&dist([o
 async function loadDeps(src,n=120,time){
   const all=[],tq=`&n=${n}${time?'&time='+new Date(time).toISOString():''}&language=de`;
   const qs=src.center?[`center=${src.center[0].toFixed(5)},${src.center[1].toFixed(5)}&radius=250`]:(src.ids||[]).map(id=>`stopId=${encodeURIComponent(id)}`);
-  await Promise.allSettled(qs.map(async p=>{const r=await api('stoptimes',p+tq);for(const x of r.stopTimes||[])all.push(x)}));
+  const rs=await Promise.allSettled(qs.map(async p=>{const r=await api('stoptimes',p+tq);for(const x of r.stopTimes||[])all.push(x)}));
+  if(rs.length&&rs.every(r=>r.status==='rejected'))throw new Error('stoptimes');
   const seen=new Set();
   return all.map(x=>{const p=x.place||{},dep=p.departure||p.arrival,sdep=p.scheduledDeparture||p.scheduledArrival||dep;
       return {line:x.routeShortName||x.displayName||'?',mode:x.mode,bus:typeOf(x.mode)==='bus',dir:x.headsign||'',t:+new Date(dep),st:+new Date(sdep),rt:!!x.realTime,
@@ -1734,7 +1781,7 @@ function depState(d){
   const m=Math.round((d.t-d.st)/60000);return m<=0?'<b class="ok">pünktlich</b>':`<b class="${m>=5?'bad':'warn'}">+${m}</b>`;
 }
 const stIcon=ss=>!ss.station?'<div class="big" style="background:#ffd400;color:#14883a;font-weight:900">H</div>':ss.station==='U'?'<div class="big" style="background:#1d5fb4;color:#fff;font-weight:900">U</div>':ss.station==='S'?'<div class="big" style="background:#3b9a3b;color:#fff;font-weight:900;border-radius:50%">S</div>':'<div class="big">🚉</div>';
-const badge=(l,bus)=>`<span class="lb ${bus?'':'rail'}" style="font-size:13px;padding:5px 9px">${l}</span>`;
+const badge=(l,bus,c)=>`<span class="lb ${bus?'':'rail'}" style="font-size:13px;padding:5px 9px;${c?`background:${c};color:#000;border-color:${c};box-shadow:0 0 14px ${c}88`:''}">${l}</span>`;
 let stopT=null;
 async function openStop(s){
   closeVeh();closeSettings();
@@ -1746,18 +1793,23 @@ async function openStop(s){
 }
 async function refreshStop(){
   const ss=S.selStop;if(!ss)return;
-  let deps=[];try{deps=await loadDeps(ss)}catch(e){}
+  let deps=null;try{deps=await loadDeps(ss)}catch(e){}
   if(S.selStop!==ss)return;
-  ss.deps=deps.filter(d=>d.t>=Date.now()-60000);
-  if(S.selLine)return renderLine();
-  renderStop();
+  const now=Date.now();
+  if(deps&&deps.length)ss.deps=deps.filter(d=>d.t>=now-60000);
+  else if(ss.deps)ss.deps=ss.deps.filter(d=>d.t>=now-60000); /* Abruf fehlgeschlagen: alte Abfahrten behalten */
+  else ss.deps=[];
+  const first=!ss.arrowsDone;ss.arrowsDone=true;
+  if(S.selLine){if($('#remForm')?.style.display!=='block')renderLine()}else renderStop();
+  if(first)stopArrows(ss);
 }
 function renderStop(){
   const ss=S.selStop,now=new Date(),groups=new Map();
   for(const d of ss.deps||[]){const k=d.line+'|'+d.dir;if(!groups.has(k))groups.set(k,[]);groups.get(k).push(d)}
   const rows=[...groups.values()].sort((a,b)=>a[0].t-b[0].t).map(g=>{
     const n=g.find(d=>!d.cancel)||g[0],today=g.filter(d=>new Date(d.st).toDateString()===now.toDateString()),last=today[today.length-1];
-    return `<div class="item" data-k="${n.line}|${n.dir}">${badge(n.line,n.bus)}<div style="flex:1;min-width:0"><div class="t1" style="font-size:13.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">→ ${n.dir||'–'}</div>
+    const dc=ss.dirCol?.[n.line+'|'+n.dir];
+    return `<div class="item" data-k="${n.line}|${n.dir}" ${dc?`style="border-color:${dc}55;box-shadow:inset 4px 0 0 ${dc}"`:''}>${badge(n.line,n.bus,dc)}<div style="flex:1;min-width:0"><div class="t1" style="font-size:13.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">→ ${n.dir||'–'}</div>
       <div class="t2">${last?'Letzte Fahrt heute '+hhmm(last.st):'Heute keine Fahrt mehr'}</div></div>
       <div style="text-align:right;flex:none"><div class="t1">${hhmm(n.t)}</div><div class="t2">${minTxt(n.t)} · ${depState(n)}</div></div></div>`}).join('');
   $('#vcard').innerHTML=`<div class="vh">${stIcon(ss)}<div style="min-width:0;flex:1"><div class="t1">${ss.name}</div><div class="t2">${ss.station?'Bahnhof':'Haltestelle'} · ${groups.size} Linien · tippe eine Linie an</div></div><button class="close" id="vc">✕</button></div>
@@ -1769,7 +1821,7 @@ function renderLine(){
   const ss=S.selStop,[line,dir]=S.selLine.split('|'),list=(ss.deps||[]).filter(d=>d.line===line&&d.dir===dir),n0=list.find(d=>!d.cancel)||list[0];
   const bus=n0?n0.bus:true,inVeh=list.find(d=>S.trips.has(d.trip));
   const def=n0?hhmm(n0.st):'15:00',D=['Mo','Di','Mi','Do','Fr','Sa','So'];
-  $('#vcard').innerHTML=`<div class="vh"><button class="close" id="vb" style="margin:0">←</button>${badge(line,bus)}<div style="min-width:0;flex:1"><div class="t1" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">→ ${dir||'–'}</div><div class="t2">ab ${ss.name}</div></div><button class="close" id="vc">✕</button></div>
+  $('#vcard').innerHTML=`<div class="vh"><button class="close" id="vb" style="margin:0">←</button>${badge(line,bus,ss.dirCol?.[line+'|'+dir])}<div style="min-width:0;flex:1"><div class="t1" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">→ ${dir||'–'}</div><div class="t2">ab ${ss.name}</div></div><button class="close" id="vc">✕</button></div>
     ${n0?`<div class="nextbig"><div><div class="t2">Nächster ${bus?'Bus':'Zug'}</div><div class="nb">${hhmm(n0.t)}</div></div><div style="text-align:right"><div class="nb2">${minTxt(n0.t)}</div><div class="t2">${depState(n0)}${n0.track?' · Gleis '+n0.track:''}</div></div></div>`:''}
     <div class="row" style="margin-top:10px;flex-wrap:wrap;gap:8px">
       <button class="btn" id="lRem">🔔 Erinnerung</button>
