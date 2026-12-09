@@ -18,8 +18,10 @@
 *{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
 html,body{height:100%;background:#000;color:var(--txt);font-family:-apple-system,BlinkMacSystemFont,"SF Pro Display","Segoe UI",Inter,Roboto,sans-serif;overflow:hidden}
 #map{position:fixed;inset:0;background:#0a0a0b;z-index:0}
+#czmsg{position:fixed;z-index:15;left:12px;right:12px;max-width:440px;margin:0 auto;top:calc(var(--st) + 180px);padding:14px;font-size:13px;line-height:1.5;display:none}#czmsg.show{display:block}#czmsg a{color:#5eead4;font-weight:700}
 #cz{position:fixed;inset:0;z-index:0;display:none;background:#0a0a0b}#cz.on{display:block}
-#cz .cesium-viewer-bottom{bottom:auto;top:calc(var(--st) + 172px);left:14px;opacity:.75;transform:scale(.85);transform-origin:left top}
+#cz .cesium-viewer-bottom{bottom:auto!important;right:auto!important;height:auto!important;top:calc(var(--st) + 172px);left:14px;opacity:.75;transform:scale(.85);transform-origin:left top;pointer-events:none}
+#cz .cesium-viewer-bottom a,#cz .cesium-credit-expand-link{pointer-events:auto}
 #cz .cesium-widget-credits{display:block}
 .tok{display:flex;gap:6px;margin-top:8px}.tok input{flex:1;min-width:0;background:rgba(255,255,255,.08);border:1px solid var(--line);color:#fff;border-radius:11px;padding:9px 10px;font-size:13px}
 .tok a,#settings a{color:#fff;font-weight:700}
@@ -170,6 +172,7 @@ html,body{height:100%;background:#000;color:var(--txt);font-family:-apple-system
 <body>
 <div id="map"></div>
 <div id="cz"></div>
+<div id="czmsg" class="glass"></div>
 <div id="vignette"></div>
 <canvas id="fx"></canvas>
 
@@ -1714,27 +1717,35 @@ async function czSetSource(){
   CZ.src=src;
   try{
     if(src==='google'){
-      v.scene.globe.show=false;
+      /* Globus bleibt an (flach, ohne Bild, ~100 m unter dem echten Boden): sonst kann man sich nicht bewegen, wenn die Kacheln mal nicht laden */
+      v.scene.globe.show=true;v.imageryLayers.removeAll();v.scene.terrainProvider=new C.EllipsoidTerrainProvider();v.scene.globe.depthTestAgainstTerrain=false;
       CZ.tiles=await C.createGooglePhotorealistic3DTileset({onlyUsingWithGoogleGeocoder:true});
     }else{
-      v.scene.globe.show=true;
-      if(!v.scene.terrainProvider||v.scene.terrainProvider instanceof C.EllipsoidTerrainProvider){try{v.scene.terrainProvider=await C.createWorldTerrainAsync()}catch(e){}}
+      v.scene.globe.show=true;v.scene.globe.depthTestAgainstTerrain=true;
+      if(!v.scene.terrainProvider||v.scene.terrainProvider instanceof C.EllipsoidTerrainProvider){try{v.scene.terrainProvider=CZ.terrain||await C.createWorldTerrainAsync()}catch(e){}}
       if(!v.imageryLayers.length){try{v.imageryLayers.add(C.ImageryLayer.fromProviderAsync(C.IonImageryProvider.fromAssetId(2)))}catch(e){}}
       CZ.tiles=await C.createOsmBuildingsAsync({style:new C.Cesium3DTileStyle({color:"color('#f2efe9')"})});
     }
     v.scene.primitives.add(CZ.tiles);
-  }catch(e){CZ.err=e;toast(src==='google'?'Google-3D lädt nicht – Token prüfen (⚙️)':'OSM-3D lädt nicht – Token prüfen (⚙️)',4000)}
+  }catch(e){CZ.err=e;czMsg(src)}
+}
+function czMsg(src){
+  const el=$('#czmsg');el.innerHTML=src==='google'?
+    `<b>Google-3D lädt nicht</b><br>Füge in deinem Cesium-Konto einmal das Google-Asset hinzu:<br><a href="https://ion.cesium.com/assetdepot/2275207" target="_blank" rel="noopener">➕ Google Photorealistic 3D Tiles hinzufügen</a><br>Dann Seite neu laden. Oder in ⚙️ auf <b>OSM</b> umstellen.`:
+    `<b>OSM-3D lädt nicht</b><br>Prüfe deinen Token in ⚙️ (<a href="https://ion.cesium.com/tokens" target="_blank" rel="noopener">Token holen</a>).`;
+  el.classList.add('show');clearTimeout(el._t);el._t=setTimeout(()=>el.classList.remove('show'),12000);
 }
 async function enterCesium(){
   try{await loadCesiumLib()}catch(e){toast('Echt-3D konnte nicht laden – nehme High',3500);S.set.q='high';saveSet();applyMode();return}
   const C=Cesium;
   if(S.set.czToken)C.Ion.defaultAccessToken=S.set.czToken;
+  $('#cz').classList.add('on');
   if(!CZ.viewer){
     const v=CZ.viewer=new C.Viewer('cz',{animation:false,timeline:false,baseLayerPicker:false,geocoder:false,homeButton:false,sceneModePicker:false,navigationHelpButton:false,fullscreenButton:false,
       infoBox:false,selectionIndicator:false,baseLayer:false,requestRenderMode:false,msaaSamples:4});
     const sc=v.scene;sc.globe.baseColor=C.Color.fromCssColorString('#1a1c20');sc.skyAtmosphere.show=true;sc.fog.enabled=true;sc.highDynamicRange=false;
     const d=new Date();d.setHours(12,30,0,0);v.clock.currentTime=C.JulianDate.fromDate(d);v.clock.shouldAnimate=false;
-    const cc=sc.screenSpaceCameraController;cc.inertiaSpin=.5;cc.inertiaTranslate=.55;cc.inertiaZoom=.5;cc.maximumZoomDistance=60000;cc.minimumZoomDistance=8;
+    const cc=sc.screenSpaceCameraController;cc.inertiaSpin=.5;cc.inertiaTranslate=.55;cc.inertiaZoom=.5;cc.maximumZoomDistance=60000;cc.minimumZoomDistance=8;const ET=C.CameraEventType;cc.tiltEventTypes=[ET.MIDDLE_DRAG,ET.RIGHT_DRAG,ET.PINCH,{eventType:ET.LEFT_DRAG,modifier:C.KeyboardEventModifier.CTRL}];cc.zoomEventTypes=[ET.WHEEL,ET.PINCH];
     CZ.bb=sc.primitives.add(new C.BillboardCollection({scene:sc}));CZ.stopBB=sc.primitives.add(new C.BillboardCollection({scene:sc}));
     try{CZ.terrain=await C.createWorldTerrainAsync()}catch(e){CZ.terrain=null}
     for(const id in W3.geo||{})CZ.glb[id]=geoToGltf(W3.geo[id]);
@@ -1759,7 +1770,8 @@ async function enterCesium(){
   czStops();drawRoutes();
 }
 function exitCesium(){
-  if(!CZ.active)return;CZ.active=false;$('#cz').classList.remove('on');$('#map').style.visibility='';
+  $('#czmsg')?.classList.remove('show');
+  if(!CZ.active){if(!CZ.loading||window.Cesium)$('#cz').classList.remove('on');return}CZ.active=false;$('#cz').classList.remove('on');$('#map').style.visibility='';
   CZ.models.forEach(m=>{m.show=false});if(CZ.bb)CZ.bb.removeAll();if(CZ.stopBB)CZ.stopBB.removeAll();czClearEnts('route');czClearEnts('arrows');
 }
 /* Karte (unsichtbar) mitführen, damit Live-Daten, Haltestellen usw. für die richtige Gegend laden */
@@ -2119,7 +2131,7 @@ document.addEventListener('visibilitychange',()=>{if(!document.hidden){failN=0;p
 addEventListener('online',()=>{failN=0;pollLive(true)});addEventListener('focus',()=>pollLive(true));
 $('#status').onclick=()=>{toast('Verbinde neu …');failN=0;pollLive(true)};
 let mt;map.on('moveend',()=>{clearTimeout(mt);mt=setTimeout(pollLive,500)});
-window.__radar=S;window.__map=map;
+window.__radar=S;window.__map=map;window.__cz=CZ;
 })();
 </script>
 </body>
