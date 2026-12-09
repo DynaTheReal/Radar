@@ -18,6 +18,11 @@
 *{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
 html,body{height:100%;background:#000;color:var(--txt);font-family:-apple-system,BlinkMacSystemFont,"SF Pro Display","Segoe UI",Inter,Roboto,sans-serif;overflow:hidden}
 #map{position:fixed;inset:0;background:#0a0a0b;z-index:0}
+#cz{position:fixed;inset:0;z-index:0;display:none;background:#0a0a0b}#cz.on{display:block}
+#cz .cesium-viewer-bottom{bottom:auto;top:calc(var(--st) + 172px);left:14px;opacity:.75;transform:scale(.85);transform-origin:left top}
+#cz .cesium-widget-credits{display:block}
+.tok{display:flex;gap:6px;margin-top:8px}.tok input{flex:1;min-width:0;background:rgba(255,255,255,.08);border:1px solid var(--line);color:#fff;border-radius:11px;padding:9px 10px;font-size:13px}
+.tok a,#settings a{color:#fff;font-weight:700}
 .maplibregl-ctrl-attrib{background:rgba(0,0,0,.45)!important;color:rgba(255,255,255,.5)!important;font-size:9px}
 .maplibregl-ctrl-attrib a{color:rgba(255,255,255,.6)!important}
 .maplibregl-ctrl-attrib-button{filter:invert(1);opacity:.5}
@@ -111,7 +116,7 @@ html,body{height:100%;background:#000;color:var(--txt);font-family:-apple-system
 #setList::-webkit-scrollbar{display:none}
 #settings .vh{flex:none}
 .srow{display:flex;align-items:center;gap:12px;padding:11px 12px;border-radius:16px;background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.08);cursor:pointer}
-.segq{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-top:10px}
+.segq{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-top:10px}
 .segq b{display:flex;flex-direction:column;align-items:center;gap:2px;padding:10px 4px;border-radius:13px;border:1px solid var(--line);background:rgba(255,255,255,.05);font-size:13px;cursor:pointer;transition:.2s}
 .segq b small{font-size:10px;font-weight:500;color:var(--mut)}
 .segq b.on{background:#fff;color:#000;box-shadow:0 0 20px rgba(255,255,255,.4)}.segq b.on small{color:rgba(0,0,0,.55)}
@@ -164,6 +169,7 @@ html,body{height:100%;background:#000;color:var(--txt);font-family:-apple-system
 </head>
 <body>
 <div id="map"></div>
+<div id="cz"></div>
 <div id="vignette"></div>
 <canvas id="fx"></canvas>
 
@@ -229,6 +235,7 @@ const S={
   journeys:[],jSel:0,target:null,ver:store.get('rver',null),from:null,searchFor:'to',ready:false,endMarker:null
 };
 const saveSet=()=>store.set('rset2',S.set);
+if(!S.set.czMig){S.set.czMig=1;S.set.q='cesium';S.set.czSrc=S.set.czSrc||'google';Object.assign(S.set,{bld:false,trees:false,roads:false});saveSet()}
 
 /* ---------- Fahrzeug-Typen (echte Maße in Metern) ---------- */
 const T={
@@ -615,7 +622,7 @@ function stopModel(){
 function setup3D(){
   if(!HAS3||W3.ready)return;
   try{
-    const G=buildModels();
+    const G=buildModels();W3.geo=G;
     spritesFromModels(G);
     makeTextures();
     const sc=new THREE.Scene();lights(sc);
@@ -1071,6 +1078,7 @@ function drawRoutes(){
       fs.push({type:'Feature',properties:{k:done?'spast':'snext',sel},geometry:{type:'Point',coordinates:[s.lon,s.lat]}})}
   });
   map.getSource('vroute').setData({type:'FeatureCollection',features:fs});
+  if(CZ.active)czDraw(fs,'route');
 }
 setInterval(drawRoutes,1500);
 
@@ -1227,6 +1235,7 @@ function frame(t){
   if(!S.ready)return;
   const d3=S.set.d3,iv=d3?(W3.ready?15:50):33;
   if(t-lastF<iv)return;lastF=t;
+  if(CZ.active){czFrame(Date.now());return}
   const now=Date.now(),z=map.getZoom(),c=map.getCenter();
   const pxm=Math.pow(2,z)/(78271.517*Math.cos(c.lat*RAD));
   const k=Math.min(6,Math.max(1,Math.pow(2,(17.2-z)*.85)));
@@ -1342,15 +1351,23 @@ map.on('dragstart',()=>{if(S.follow){S.follow=null;if(S.sel)openVeh(S.sel,true)}
 /* ---------- Einstellungen & 3D ---------- */
 const SETS=[['busSkin','🚌','Bus-Skin','Busse sehen von oben echt aus'],['railSkin','🚆','Bahn-Skin','Bahnen mit echten Wagen, fahren durch Kurven'],
   ['badge','🏷️','Liniensymbol','Liniennummer zusätzlich auf den Fahrzeugen'],['d3','🧊','3D-Modus','Kippen & drehen wie bei Google Maps'],['bld','🏠','Häuser','Echte Häuser: Wohnhaus, Schule, Kirche, Büro …'],['trees','🌳','Bäume','Wälder, Parks & Straßenbäume'],['roads','🛣️','Straßen','Saubere Straßen mit Markierungen & Gleisen'],['arrows','➡️','Richtungspfeile','Pfeile auf der Straße an Haltestellen, Linien in Pfeilfarbe']];
-const QS=[['flat','Flach','nur Karte'],['holo','Hologramm','Glas-Häuser'],['high','High','echte 3D-Welt']];
+const QS=[['cesium','Echt 3D','wie in echt'],['high','High','gebaute Welt'],['holo','Holo','Glas-Häuser'],['flat','Flach','nur Karte']];
 function renderSettings(){
   const qh=`<div class="srow" style="flex-direction:column;align-items:stretch;cursor:default"><div class="row"><div class="ico">✨</div><div style="flex:1"><div class="t1">3D-Stil</div><div class="t2">Wie die Welt im 3D-Modus aussieht</div></div></div>
-    <div class="segq">${QS.map(([k,t,d])=>`<b data-q="${k}" class="${S.set.q===k?'on':''}">${t}<small>${d}</small></b>`).join('')}</div></div>`;
+    <div class="segq">${QS.map(([k,t,d])=>`<b data-q="${k}" class="${S.set.q===k?'on':''}">${t}<small>${d}</small></b>`).join('')}</div>
+    ${S.set.q==='cesium'?`<div class="t2" style="margin-top:12px">Echt-3D-Quelle</div><div class="segq" style="grid-template-columns:1fr 1fr" id="czSrc">
+      <b data-s="google" class="${(S.set.czSrc||'google')==='google'?'on':''}">📸 Google<small>fotorealistisch</small></b><b data-s="osm" class="${S.set.czSrc==='osm'?'on':''}">🏙️ OSM<small>Häuser + Gelände</small></b></div>
+      <div class="t2" style="margin-top:12px">Cesium-ion-Token (optional, eigener ist zuverlässiger)</div>
+      <div class="tok"><input id="czTok" placeholder="Token einfügen …" value="${S.set.czToken||''}" autocomplete="off"><button class="btn" id="czTokSave">OK</button></div>
+      <div class="t2" style="margin-top:6px">🔑 <a href="https://ion.cesium.com/signup" target="_blank" rel="noopener">Kostenlos registrieren</a> · dann <a href="https://ion.cesium.com/tokens" target="_blank" rel="noopener">Token kopieren</a></div>`:''}</div>`;
   $('#setList').innerHTML=qh+SETS.map(([k,e,t,d])=>`<div class="srow" data-k="${k}"><div class="ico">${e}</div><div style="flex:1"><div class="t1">${t}</div><div class="t2">${d}</div></div><div class="sw ${S.set[k]?'on':''}"><i></i></div></div>`).join('');
-  $('#setList').querySelectorAll('.segq b').forEach(b=>b.onclick=()=>{const v=b.dataset.q;S.set.q=v;
-    Object.assign(S.set,v==='flat'?{bld:false,trees:false,roads:false}:v==='holo'?{bld:true,trees:false,roads:false}:{bld:true,trees:true,roads:true});
+  $('#setList').querySelectorAll('#czSrc b').forEach(b=>b.onclick=e=>{e.stopPropagation();S.set.czSrc=b.dataset.s;saveSet();if(CZ.viewer)czSetSource();renderSettings();toast(b.dataset.s==='google'?'📸 Google fotorealistisch':'🏙️ OSM-Häuser + Gelände')});
+  const tb=$('#czTokSave');if(tb)tb.onclick=()=>{S.set.czToken=$('#czTok').value.trim();saveSet();if(window.Cesium){if(S.set.czToken)Cesium.Ion.defaultAccessToken=S.set.czToken;CZ.src=null;CZ.terrain=null;Cesium.createWorldTerrainAsync().then(t=>{CZ.terrain=t;CZ.hcache.clear()}).catch(()=>{});czSetSource()}toast('🔑 Token gespeichert')};
+  $('#setList').querySelectorAll('.segq b[data-q]').forEach(b=>b.onclick=()=>{const v=b.dataset.q;S.set.q=v;
+    Object.assign(S.set,v==='flat'||v==='cesium'?{bld:false,trees:false,roads:false}:v==='holo'?{bld:true,trees:false,roads:false}:{bld:true,trees:true,roads:true});
     saveSet();applyMode();buildWorld(true);renderSettings();
-    toast(S.set.q==='high'?'✨ High – echte 3D-Welt':S.set.q==='holo'?'Hologramm-Häuser':'Flach – nur Karte & Fahrzeuge')});
+    if(v==='cesium'&&!S.set.d3)set3D(true);
+    toast(v==='cesium'?'🌍 Echt 3D':v==='high'?'✨ High – gebaute 3D-Welt':v==='holo'?'Hologramm-Häuser':'Flach – nur Karte & Fahrzeuge')});
   $('#setList').querySelectorAll('.srow[data-k]').forEach(r=>r.onclick=()=>{const k=r.dataset.k;
     if(k==='d3')set3D(!S.set.d3);else{S.set[k]=!S.set[k];saveSet();applyMode();if(k==='bld'||k==='trees'||k==='roads')buildWorld(true);if(k==='arrows'){if(!S.set.arrows)clearArrows();else if(S.selStop)stopArrows(S.selStop)}}renderSettings()});
 }
@@ -1413,6 +1430,7 @@ function applyMode(){
   map.setPaintProperty('sat','raster-saturation',hi?-.28:0);map.setPaintProperty('sat','raster-brightness-max',hi?.9:1);
   try{map.setSky(hi?{'sky-color':'#0d1118','horizon-color':'#3b4553','fog-color':'#1c222b','sky-horizon-blend':.6,'horizon-fog-blend':.6,'fog-ground-blend':.75,'atmosphere-blend':.5}:{'sky-color':'#000000','horizon-color':'#000000','fog-color':'#000000','fog-ground-blend':1,'horizon-fog-blend':0,'sky-horizon-blend':0,'atmosphere-blend':0})}catch(e){}
   map.setLayoutProperty('stops-2d','visibility',!d3||q==='flat'||!W3.ready?'visible':'none');
+  if(d3&&q==='cesium'){if(!CZ.active)enterCesium()}else exitCesium();
   if(d3)worldSoon(true);else if(W3.ready){clearWorld();if(W3.stopsGrp){W3.scene.remove(W3.stopsGrp);W3.stopsGrp=null}W3.last=null}
   map.setLayoutProperty('veh-skin','visibility',d3?'none':'visible');
   map.setLayoutProperty('veh-3d','visibility',d3?'visible':'none');
@@ -1659,6 +1677,186 @@ function nearLineLocal(x,y,lines,r){for(const l of lines){for(let i=0;i<l.length
   const dx=b[0]-a[0],dy=b[1]-a[1],t=Math.max(0,Math.min(1,((x-a[0])*dx+(y-a[1])*dy)/(dx*dx+dy*dy||1)));if((a[0]+dx*t-x)**2+(a[1]+dy*t-y)**2<r*r)return true}}return false}
 map.on('idle',()=>{clearTimeout(SNAP.t);SNAP.t=setTimeout(()=>{const c=map.getCenter();if(!SNAP.o||dist(SNAP.o,[c.lat,c.lng])>1500||!SNAP.ready){rebuildSnap();S.trips.forEach(tr=>buildPath(tr))}},400)});
 
+/* ================= Echt-3D mit CesiumJS (Google fotorealistisch oder OSM-Häuser + Gelände) ================= */
+const CZV='1.148.1',CZB=`https://cdn.jsdelivr.net/npm/cesium@${CZV}/Build/Cesium/`;
+const CZ={active:false,viewer:null,loading:null,src:null,tiles:null,terrain:null,models:new Map(),bb:null,stopBB:null,hcache:new Map(),hpend:new Set(),glb:{},imgs:new Map(),err:null,ents:{route:[],arrows:[]}};
+function loadCesiumLib(){
+  if(window.Cesium)return Promise.resolve();
+  if(CZ.loading)return CZ.loading;
+  window.CESIUM_BASE_URL=CZB;
+  CZ.loading=new Promise((res,rej)=>{
+    const l=document.createElement('link');l.rel='stylesheet';l.href=CZB+'Widgets/widgets.css';document.head.appendChild(l);
+    const s=document.createElement('script');s.src=CZB+'Cesium.js';s.onload=()=>res();s.onerror=()=>{CZ.loading=null;rej(new Error('Cesium lädt nicht'))};document.head.appendChild(s);
+  });
+  return CZ.loading;
+}
+/* glTF aus unseren Modellen bauen (x = rechts, y = vorne, z = oben; Meter) */
+function geoToGltf(g){
+  const P=g.attributes.position.array,N=g.attributes.normal.array,Cc=g.attributes.color.array,n=P.length/3;
+  const col=new Float32Array(n*4);for(let i=0;i<n;i++){col[i*4]=Cc[i*3];col[i*4+1]=Cc[i*3+1];col[i*4+2]=Cc[i*3+2];col[i*4+3]=1}
+  let mn=[1e9,1e9,1e9],mx=[-1e9,-1e9,-1e9];for(let i=0;i<n;i++)for(let k=0;k<3;k++){mn[k]=Math.min(mn[k],P[i*3+k]);mx[k]=Math.max(mx[k],P[i*3+k])}
+  const buf=new Uint8Array(P.byteLength+N.byteLength+col.byteLength);
+  buf.set(new Uint8Array(P.buffer,P.byteOffset,P.byteLength),0);buf.set(new Uint8Array(N.buffer,N.byteOffset,N.byteLength),P.byteLength);buf.set(new Uint8Array(col.buffer),P.byteLength+N.byteLength);
+  let bin='';for(let i=0;i<buf.length;i+=32768)bin+=String.fromCharCode.apply(null,buf.subarray(i,i+32768));
+  const gl={asset:{version:'2.0'},scene:0,scenes:[{nodes:[0]}],nodes:[{mesh:0}],
+    meshes:[{primitives:[{attributes:{POSITION:0,NORMAL:1,COLOR_0:2},material:0}]}],
+    materials:[{pbrMetallicRoughness:{baseColorFactor:[1,1,1,1],metallicFactor:.1,roughnessFactor:.5},doubleSided:true}],
+    buffers:[{byteLength:buf.length,uri:'data:application/octet-stream;base64,'+btoa(bin)}],
+    bufferViews:[{buffer:0,byteOffset:0,byteLength:P.byteLength,target:34962},{buffer:0,byteOffset:P.byteLength,byteLength:N.byteLength,target:34962},{buffer:0,byteOffset:P.byteLength+N.byteLength,byteLength:col.byteLength,target:34962}],
+    accessors:[{bufferView:0,componentType:5126,count:n,type:'VEC3',min:mn,max:mx},{bufferView:1,componentType:5126,count:n,type:'VEC3'},{bufferView:2,componentType:5126,count:n,type:'VEC4'}]};
+  return 'data:model/gltf+json;base64,'+btoa(unescape(encodeURIComponent(JSON.stringify(gl))));
+}
+function czImg(id,make){if(CZ.imgs.has(id))return CZ.imgs.get(id);const b=make(id),c=document.createElement('canvas');c.width=b.img.width;c.height=b.img.height;c.getContext('2d').putImageData(b.img,0,0);CZ.imgs.set(id,{c,pr:b.pr});if(CZ.imgs.size>600)CZ.imgs.delete(CZ.imgs.keys().next().value);return CZ.imgs.get(id)}
+async function czSetSource(){
+  const C=Cesium,v=CZ.viewer,src=S.set.czSrc||'google';
+  if(CZ.src===src&&CZ.tiles)return;
+  if(CZ.tiles){v.scene.primitives.remove(CZ.tiles);CZ.tiles=null}
+  CZ.src=src;
+  try{
+    if(src==='google'){
+      v.scene.globe.show=false;
+      CZ.tiles=await C.createGooglePhotorealistic3DTileset({onlyUsingWithGoogleGeocoder:true});
+    }else{
+      v.scene.globe.show=true;
+      if(!v.scene.terrainProvider||v.scene.terrainProvider instanceof C.EllipsoidTerrainProvider){try{v.scene.terrainProvider=await C.createWorldTerrainAsync()}catch(e){}}
+      if(!v.imageryLayers.length){try{v.imageryLayers.add(C.ImageryLayer.fromProviderAsync(C.IonImageryProvider.fromAssetId(2)))}catch(e){}}
+      CZ.tiles=await C.createOsmBuildingsAsync({style:new C.Cesium3DTileStyle({color:"color('#f2efe9')"})});
+    }
+    v.scene.primitives.add(CZ.tiles);
+  }catch(e){CZ.err=e;toast(src==='google'?'Google-3D lädt nicht – Token prüfen (⚙️)':'OSM-3D lädt nicht – Token prüfen (⚙️)',4000)}
+}
+async function enterCesium(){
+  try{await loadCesiumLib()}catch(e){toast('Echt-3D konnte nicht laden – nehme High',3500);S.set.q='high';saveSet();applyMode();return}
+  const C=Cesium;
+  if(S.set.czToken)C.Ion.defaultAccessToken=S.set.czToken;
+  if(!CZ.viewer){
+    const v=CZ.viewer=new C.Viewer('cz',{animation:false,timeline:false,baseLayerPicker:false,geocoder:false,homeButton:false,sceneModePicker:false,navigationHelpButton:false,fullscreenButton:false,
+      infoBox:false,selectionIndicator:false,baseLayer:false,requestRenderMode:false,msaaSamples:4});
+    const sc=v.scene;sc.globe.baseColor=C.Color.fromCssColorString('#1a1c20');sc.skyAtmosphere.show=true;sc.fog.enabled=true;sc.highDynamicRange=false;
+    const d=new Date();d.setHours(12,30,0,0);v.clock.currentTime=C.JulianDate.fromDate(d);v.clock.shouldAnimate=false;
+    const cc=sc.screenSpaceCameraController;cc.inertiaSpin=.5;cc.inertiaTranslate=.55;cc.inertiaZoom=.5;cc.maximumZoomDistance=60000;cc.minimumZoomDistance=8;
+    CZ.bb=sc.primitives.add(new C.BillboardCollection({scene:sc}));CZ.stopBB=sc.primitives.add(new C.BillboardCollection({scene:sc}));
+    try{CZ.terrain=await C.createWorldTerrainAsync()}catch(e){CZ.terrain=null}
+    for(const id in W3.geo||{})CZ.glb[id]=geoToGltf(W3.geo[id]);
+    v.screenSpaceEventHandler.setInputAction(e=>{
+      if($('#settings').classList.contains('show')){closeSettings();return}
+      const p=sc.pick(e.position);const id=p?.id;
+      if(id?.veh)return openVeh(id.veh);
+      if(id?.stop)return openStop(id.stop);
+      if(id?.station){const o=id.station;return openStop({station:true,kind:o.kind,name:o.name,lat:o.lat,lon:o.lon})}
+    },C.ScreenSpaceEventType.LEFT_CLICK);
+    v.camera.moveEnd.addEventListener(czSyncMap);
+    v.camera.changed.addEventListener(()=>{clearTimeout(CZ.st);CZ.st=setTimeout(czSyncMap,400)});v.camera.percentageChanged=.05;
+    setInterval(czHeights,700);setInterval(czStops,2500);
+  }
+  await czSetSource();
+  /* Kamera von der Karte übernehmen */
+  const c=map.getCenter(),z=Math.max(map.getZoom(),15),cs=Math.cos(c.lat*RAD),mpp=78271.517*cs/Math.pow(2,z),fov=CZ.viewer.camera.frustum.fovy||1,dist=mpp*innerHeight/(2*Math.tan(fov/2));
+  const pitch=-(90-Math.max(45,map.getPitch()||60));
+  CZ.viewer.camera.lookAt(C.Cartesian3.fromDegrees(c.lng,c.lat,czHeightAt(c.lat,c.lng)??0),new C.HeadingPitchRange(map.getBearing()*RAD,pitch*RAD,Math.min(dist,6000)));
+  CZ.viewer.camera.lookAtTransform(C.Matrix4.IDENTITY);
+  CZ.active=true;$('#cz').classList.add('on');$('#map').style.visibility='hidden';
+  czStops();drawRoutes();
+}
+function exitCesium(){
+  if(!CZ.active)return;CZ.active=false;$('#cz').classList.remove('on');$('#map').style.visibility='';
+  CZ.models.forEach(m=>{m.show=false});if(CZ.bb)CZ.bb.removeAll();if(CZ.stopBB)CZ.stopBB.removeAll();czClearEnts('route');czClearEnts('arrows');
+}
+/* Karte (unsichtbar) mitführen, damit Live-Daten, Haltestellen usw. für die richtige Gegend laden */
+function czSyncMap(){
+  if(!CZ.active)return;const C=Cesium,v=CZ.viewer,cam=v.camera;
+  let p=cam.pickEllipsoid(new C.Cartesian2(v.canvas.clientWidth/2,v.canvas.clientHeight*.6));
+  let lat,lng;if(p){const g=C.Cartographic.fromCartesian(p);lat=g.latitude/RAD;lng=g.longitude/RAD}else{const g=cam.positionCartographic;lat=g.latitude/RAD;lng=g.longitude/RAD}
+  const h=Math.max(30,cam.positionCartographic.height-(czHeightAt(lat,lng)??0)),pit=Math.max(.2,-cam.pitch),d=h/Math.sin(pit);
+  const mpp=d*2*Math.tan((cam.frustum.fovy||1)/2)/innerHeight,z=Math.log2(78271.517*Math.cos(lat*RAD)/mpp);
+  CZ.center=[lat,lng];
+  map.jumpTo({center:[lng,lat],zoom:Math.max(10,Math.min(17.5,z)),bearing:cam.heading/RAD});
+}
+/* Bodenhöhe (Gelände) – gleiche Höhenbasis wie die Google-3D-Kacheln */
+const hkey=(a,b)=>a.toFixed(4)+','+b.toFixed(4);
+function czHeightAt(lat,lng){const v=CZ.hcache.get(hkey(lat,lng));if(v==null){CZ.hpend.add(hkey(lat,lng))}return v}
+async function czHeights(){
+  if(!CZ.active||!CZ.hpend.size)return;
+  const keys=[...CZ.hpend].slice(0,120);keys.forEach(k=>CZ.hpend.delete(k));
+  const C=Cesium,cart=keys.map(k=>{const [a,b]=k.split(',').map(Number);return C.Cartographic.fromDegrees(b,a)});
+  try{
+    if(CZ.terrain){const r=await C.sampleTerrainMostDetailed(CZ.terrain,cart);r.forEach((c,i)=>CZ.hcache.set(keys[i],c.height??0))}
+    else if(CZ.tiles&&CZ.viewer.scene.sampleHeightMostDetailed){const r=await CZ.viewer.scene.sampleHeightMostDetailed(cart,[...CZ.models.values()]);r.forEach((c,i)=>CZ.hcache.set(keys[i],c.height??0))}
+    else keys.forEach(k=>CZ.hcache.set(k,0));
+  }catch(e){keys.forEach(k=>CZ.hcache.set(k,0))}
+  if(CZ.hcache.size>20000)CZ.hcache.clear();
+}
+async function czModel(key,vid){
+  let m=CZ.models.get(key);if(m)return m.loaded?m:null;
+  const url=CZ.glb[vid];if(!url)return null;
+  CZ.models.set(key,{loaded:false,show:false});
+  try{const md=await Cesium.Model.fromGltfAsync({url,upAxis:Cesium.Axis.Z,forwardAxis:Cesium.Axis.X,id:{veh:key.split('#')[0]},show:false,shadows:Cesium.ShadowMode.DISABLED});
+    md.loaded=true;CZ.viewer.scene.primitives.add(md);CZ.models.set(key,md);}
+  catch(e){CZ.models.delete(key)}
+  return null;
+}
+const czM3=new Map();
+function czFrame(now){
+  const C=Cesium,used=new Set(),favSet=S.favs.size>0,cen=CZ.center||[map.getCenter().lat,map.getCenter().lng];
+  let nb=0,nr=0;const cand=[];
+  S.trips.forEach(tr=>{
+    const h=headAt(tr,now);if(!h){S.pos.delete(tr.id);return}
+    const hp=posAt(tr,h.s);S.pos.set(tr.id,hp);const bus=tr.type==='bus';
+    const d=dist(hp,cen);if(d>3500)return;bus?nb++:nr++;
+    const fav=S.favs.has(favKey(tr));
+    if(!(bus?S.filters.bus:S.filters.bahn)||(S.favOnly&&!fav)||(S.rtOnly&&!tr.rt))return;
+    cand.push({tr,h,bus,fav,d});
+  });
+  cand.sort((a,b)=>a.d-b.d);
+  let budget=140;CZ.bb.removeAll();
+  for(const {tr,h,bus,fav} of cand){
+    const ty=T[tr.type],skin=bus?S.set.busSkin:S.set.railSkin,cars=skin?ty.n:1,tot=cars*ty.L+(cars-1)*.6,mid=h.s-tot/2;let center=null,hc=null;
+    for(let i=0;i<cars;i++){
+      const sc=mid+(tot/2-ty.L/2-i*(ty.L+.6)),p=posAt(tr,sc),brg=bearing(posAt(tr,sc-6),posAt(tr,sc+6));
+      const gh=czHeightAt(p[0],p[1]);if(i===0){center=p;S.cpos.set(tr.id,p);hc=gh}
+      if(!skin||budget<=0||gh==null)continue;budget--;
+      const tail=cars>1&&i===cars-1,vid=bus?'bus':ty.img+'-'+(i===0||tail?'h':(i===1&&cars>2?'p':'m')),key=tr.id+'#'+i;
+      const m=CZ.models.get(key);if(!m||!m.loaded){czModel(key,vid);continue}
+      used.add(key);
+      const enu=C.Transforms.eastNorthUpToFixedFrame(C.Cartesian3.fromDegrees(p[1],p[0],gh+.15));
+      const rot=C.Matrix4.fromRotationTranslation(C.Matrix3.fromRotationZ(-(brg+(tail?180:0))*RAD));
+      m.modelMatrix=C.Matrix4.multiply(enu,rot,m.modelMatrix||new C.Matrix4());
+      m.show=true;const tv=(favSet&&!fav?.45:1)*(tr.rt?1:.75);m.color=C.Color.fromBytes(255*tv|0,255*tv|0,255*tv|0,255);
+      m.silhouetteColor=C.Color.WHITE;m.silhouetteSize=fav?2.5:0;
+    }
+    if(center&&hc!=null&&(!skin||S.set.badge)){
+      const id=`bd|${lineName(tr.line)}|${bus?1:0}|${tr.delay==null?'n':tr.delay}|${fav?1:0}|${tr.rt?1:0}`,im=czImg(id,makeBadge);
+      CZ.bb.add({position:C.Cartesian3.fromDegrees(center[1],center[0],hc+(skin?ty.H+3:2)),image:im.c,scale:1/im.pr,verticalOrigin:C.VerticalOrigin.BOTTOM,
+        disableDepthTestDistance:Number.POSITIVE_INFINITY,id:{veh:tr.id},scaleByDistance:new C.NearFarScalar(150,1,4000,.55)});
+    }
+  }
+  CZ.models.forEach((m,k)=>{if(!used.has(k)&&m.loaded){m.show=false;if(!S.trips.has(k.split('#')[0])){CZ.viewer.scene.primitives.remove(m);CZ.models.delete(k)}}});
+  if(S.follow&&S.cpos.has(S.follow)){/* Kamera folgt sanft */const p=S.cpos.get(S.follow),gh=czHeightAt(p[0],p[1])??0;CZ.viewer.camera.lookAt(C.Cartesian3.fromDegrees(p[1],p[0],gh),new C.HeadingPitchRange(CZ.viewer.camera.heading,-.5,160));CZ.viewer.camera.lookAtTransform(C.Matrix4.IDENTITY)}
+  if(now-(CZ.lastCount||0)>800){CZ.lastCount=now;$('#nBus').textContent=nb;$('#nBahn').textContent=nr}
+}
+/* Haltestellen (leuchtendes H) und Bahnhöfe */
+function czStops(){
+  if(!CZ.active)return;const C=Cesium,cen=CZ.center||[map.getCenter().lat,map.getCenter().lng];CZ.stopBB.removeAll();
+  const hImg=czImg('stop-h',()=>({img:SPR['stop-h'],pr:2}));
+  S.stops.forEach(s=>{if(dist([s.lat,s.lon],cen)>1500)return;const gh=czHeightAt(s.lat,s.lon);if(gh==null)return;
+    CZ.stopBB.add({position:C.Cartesian3.fromDegrees(s.lon,s.lat,gh+4),image:hImg.c,scale:.5,verticalOrigin:C.VerticalOrigin.BOTTOM,id:{stop:s},
+      disableDepthTestDistance:400,scaleByDistance:new C.NearFarScalar(100,1.2,2500,.5),translucencyByDistance:new C.NearFarScalar(1500,1,2500,0)})});
+  S.stations.forEach(s=>{if(dist([s.lat,s.lon],cen)>6000)return;const gh=czHeightAt(s.lat,s.lon);if(gh==null)return;const im=czImg(`sta|${s.kind}|${s.name}`,makeStation);
+    CZ.stopBB.add({position:C.Cartesian3.fromDegrees(s.lon,s.lat,gh+14),image:im.c,scale:1/im.pr,verticalOrigin:C.VerticalOrigin.BOTTOM,id:{station:s},disableDepthTestDistance:Number.POSITIVE_INFINITY,scaleByDistance:new C.NearFarScalar(200,1,6000,.6)})});
+}
+/* Route & Richtungspfeile als Linien/Flächen auf Boden, Straßen und Häusern */
+function czClearEnts(g){if(!CZ.viewer)return;CZ.ents[g].forEach(e=>CZ.viewer.entities.remove(e));CZ.ents[g]=[]}
+function czDraw(fs,grp){
+  if(!CZ.active)return;const C=Cesium;czClearEnts(grp);
+  for(const f of fs){const g=f.geometry,k=f.properties.k;if(g.type==='Point')continue;
+    if(g.type==='LineString'){const pos=C.Cartesian3.fromDegreesArray(g.coordinates.flat());
+      CZ.ents[grp].push(CZ.viewer.entities.add({polyline:{positions:pos,clampToGround:true,width:k==='next'?7:4,classificationType:C.ClassificationType.BOTH,
+        material:k==='next'?new C.PolylineGlowMaterialProperty({glowPower:.25,color:C.Color.WHITE}):new C.PolylineDashMaterialProperty({color:C.Color.fromCssColorString('#9aa0a6'),dashLength:12})}}))}
+    else if(g.type==='Polygon'&&f.properties.c){CZ.ents[grp].push(CZ.viewer.entities.add({polygon:{hierarchy:C.Cartesian3.fromDegreesArray(g.coordinates[0].flat()),classificationType:C.ClassificationType.BOTH,
+      material:C.Color.fromCssColorString(f.properties.c).withAlpha(.75)}}))}
+  }
+}
+
 /* ================= Bahnhöfe ================= */
 S.stations=new Map();const STC=new Map();
 async function loadStations(){
@@ -1716,6 +1914,18 @@ addEventListener('blur',()=>KEYS.clear());
 let kLast=0;
 (function kloop(t){
   requestAnimationFrame(kloop);const dt=Math.min(40,t-kLast);kLast=t;if(!KEYS.size||!S.ready)return;
+  if(CZ.active&&window.Cesium){
+    const C=Cesium,cam=CZ.viewer.camera,g=cam.positionCartographic,has=k=>KEYS.has(k),gh=czHeightAt(g.latitude/RAD,g.longitude/RAD)??0;
+    const v=Math.max(4,(g.height-gh))*.0018*dt*(has('shift')?3:1);let f=0,r=0;
+    if(has('w')||has('arrowup'))f+=v;if(has('s')||has('arrowdown'))f-=v;if(has('d')||has('arrowright'))r+=v;if(has('a')||has('arrowleft'))r-=v;
+    let hd=cam.heading,pt=cam.pitch,ht=g.height;
+    if(has('q'))hd-=dt*.0016;if(has('e'))hd+=dt*.0016;if(has('r'))pt=Math.min(.5,pt+dt*.0012);if(has('f'))pt=Math.max(-1.55,pt-dt*.0012);
+    if(has('+')||has('='))ht=Math.max(gh+3,ht-v*1.2);if(has('-'))ht=Math.min(60000,ht+v*1.2);
+    const dn=f*Math.cos(hd)-r*Math.sin(hd),de=f*Math.sin(hd)+r*Math.cos(hd);
+    const lat=g.latitude+dn/6378137,lon=g.longitude+de/(6378137*Math.cos(g.latitude));
+    S.follow=null;cam.setView({destination:C.Cartesian3.fromRadians(lon,lat,ht),orientation:{heading:hd,pitch:pt,roll:0}});
+    return;
+  }
   const sp=(KEYS.has('shift')?2.6:1)*dt*.55,has=k=>KEYS.has(k);let dx=0,dy=0;
   if(has('w')||has('arrowup'))dy-=sp;if(has('s')||has('arrowdown'))dy+=sp;if(has('a')||has('arrowleft'))dx-=sp;if(has('d')||has('arrowright'))dx+=sp;
   if(dx||dy){if(S.follow){S.follow=null}map.panBy([dx,dy],{duration:0})}
@@ -1727,7 +1937,7 @@ let kLast=0;
 /* ================= Richtungspfeile an Haltestellen (Hologramm auf der Straße) ================= */
 const DIRC=['#5eead4','#fcd34d'];
 function getRoute(id){return new Promise(res=>{const r=S.routes.get(id);if(r&&!r.loading)return res(r);loadRoute(id);let n=0;const t=setInterval(()=>{const q=S.routes.get(id);if((q&&!q.loading)||++n>40){clearInterval(t);res(q)}},250)})}
-function clearArrows(){if(S.ready&&map.getSource('arrows'))map.getSource('arrows').setData({type:'FeatureCollection',features:[]})}
+function clearArrows(){if(S.ready&&map.getSource('arrows'))map.getSource('arrows').setData({type:'FeatureCollection',features:[]});if(CZ.active)czDraw([],'arrows')}
 async function stopArrows(ss){
   if(!S.set.arrows||!ss.deps?.length)return;
   const groups=new Map();for(const d of ss.deps){const k=d.line+'|'+d.dir;if(!groups.has(k))groups.set(k,d)}
@@ -1744,6 +1954,7 @@ async function stopArrows(ss){
   ss.dirCol={};const fs=[];
   cl.forEach((c,i)=>{c.ks.forEach(k=>ss.dirCol[k]=DIRC[i]);fs.push(arrowPoly(c.fw,DIRC[i]))});
   map.getSource('arrows').setData({type:'FeatureCollection',features:fs});
+  if(CZ.active)czDraw(fs,'arrows');
   if(S.selLine)renderLine();else renderStop();
 }
 function arrowPoly(pts,color){
